@@ -39,7 +39,7 @@
             defaultQuantity: "1 kg",
             suggestedShelfLifeDays: 7,
             description: "Crisp and juicy sweet red eating apples.",
-            image: "./images/apple.jpeg",
+            image: "./dataset_assets/001-apple.jpeg",
             tags: ["fresh", "fruit"]
           },
           {
@@ -50,7 +50,7 @@
             defaultQuantity: "1 bunch",
             suggestedShelfLifeDays: 5,
             description: "Naturally ripened sweet yellow bananas.",
-            image: "./images/banana.jpeg",
+            image: "./dataset_assets/002-banana.jpeg",
             tags: ["fresh", "fruit"]
           },
           {
@@ -61,7 +61,7 @@
             defaultQuantity: "1 kg",
             suggestedShelfLifeDays: 10,
             description: "Juicy vitamin-C rich sweet table oranges.",
-            image: "./images/orange.jpeg",
+            image: "./dataset_assets/073-orange.jpeg",
             tags: ["fresh", "fruit"]
           },
           {
@@ -72,7 +72,7 @@
             defaultQuantity: "1 kg",
             suggestedShelfLifeDays: 6,
             description: "Aromatic sweet fresh alphonso mangoes.",
-            image: "./images/mango.jpeg",
+            image: "./dataset_assets/063-mango.jpeg",
             tags: ["fresh", "fruit"]
           }
         ]
@@ -93,7 +93,7 @@
             defaultQuantity: "2 kg",
             suggestedShelfLifeDays: 21,
             description: "All-purpose fresh brown cooking potatoes.",
-            image: "./images/potato.jpeg",
+            image: "./dataset_assets/085-potato.jpeg",
             tags: ["fresh", "vegetable"]
           },
           {
@@ -104,7 +104,7 @@
             defaultQuantity: "1 kg",
             suggestedShelfLifeDays: 7,
             description: "Plump juicy farm-fresh red cooking tomatoes.",
-            image: "./images/tomato.jpeg",
+            image: "./dataset_assets/106-tomato.jpeg",
             tags: ["fresh", "vegetable"]
           },
           {
@@ -115,7 +115,7 @@
             defaultQuantity: "1 kg",
             suggestedShelfLifeDays: 30,
             description: "Crisp pungent red onions for daily cooking.",
-            image: "./images/onions.jpeg",
+            image: "./dataset_assets/072-onions.jpeg",
             tags: ["fresh", "vegetable"]
           },
           {
@@ -126,7 +126,7 @@
             defaultQuantity: "500 g",
             suggestedShelfLifeDays: 14,
             description: "Sweet crunchy fresh orange garden carrots.",
-            image: "./images/carrot.jpeg",
+            image: "./dataset_assets/020-carrot.jpeg",
             tags: ["fresh", "vegetable"]
           }
         ]
@@ -147,7 +147,7 @@
             defaultQuantity: "1 Litre",
             suggestedShelfLifeDays: 5,
             description: "Pasteurized homogenized full-cream dairy milk.",
-            image: "./images/milk.jpeg",
+            image: "./dataset_assets/065-milk.jpeg",
             tags: ["dairy", "fresh"]
           },
           {
@@ -158,7 +158,7 @@
             defaultQuantity: "500 g",
             suggestedShelfLifeDays: 60,
             description: "Fresh churned unsalted creamery butter block.",
-            image: "./images/butter.jpeg",
+            image: "./dataset_assets/016-butter.jpeg",
             tags: ["dairy"]
           },
           {
@@ -169,7 +169,7 @@
             defaultQuantity: "250 g",
             suggestedShelfLifeDays: 30,
             description: "Naturally aged mild cheddar cheese block.",
-            image: "./images/cheese.jpeg",
+            image: "./dataset_assets/023-cheese.jpeg",
             tags: ["dairy"]
           },
           {
@@ -180,7 +180,7 @@
             defaultQuantity: "400 g",
             suggestedShelfLifeDays: 14,
             description: "Thick creamy plain probiotic yogurt.",
-            image: "./images/greek_yogurt.jpeg",
+            image: "./dataset_assets/047-greek-yogurt.jpeg",
             tags: ["dairy", "yogurt"]
           }
         ]
@@ -201,7 +201,7 @@
             defaultQuantity: "1 bottle",
             suggestedShelfLifeDays: 180,
             description: "Concentrated grease-cutting dishwashing liquid.",
-            image: "./images/dishwash.jpeg",
+            image: "./dataset_assets/036-dishwash.jpeg",
             tags: ["cleaning", "household"]
           },
           {
@@ -212,7 +212,7 @@
             defaultQuantity: "2 kg",
             suggestedShelfLifeDays: 365,
             description: "Phosphate-free fabric washing powder.",
-            image: "./images/detergent.jpeg",
+            image: "./dataset_assets/035-detergent.jpeg",
             tags: ["cleaning", "household"]
           },
           {
@@ -223,7 +223,7 @@
             defaultQuantity: "1 Litre",
             suggestedShelfLifeDays: 365,
             description: "Disinfectant surface and floor cleaner.",
-            image: "./images/floorcleaner.jpeg",
+            image: "./dataset_assets/040-floorcleaner.jpeg",
             tags: ["cleaning", "household"]
           },
           {
@@ -234,7 +234,7 @@
             defaultQuantity: "500 ml",
             suggestedShelfLifeDays: 365,
             description: "Kitchen and bathroom disinfectant spray.",
-            image: "./images/sanitizer.jpeg",
+            image: "./dataset_assets/092-sanitizer.jpeg",
             tags: ["cleaning", "household"]
           }
         ]
@@ -255,7 +255,7 @@
             defaultQuantity: "2 kg",
             suggestedShelfLifeDays: 180,
             description: "Aromatic premium long-grain basmati rice.",
-            image: "./images/rice.jpeg",
+            image: "./dataset_assets/090-rice.jpeg",
             tags: ["grain", "rice"]
           },
           {
@@ -266,7 +266,7 @@
             defaultQuantity: "5 kg",
             suggestedShelfLifeDays: 90,
             description: "100% stone ground whole wheat flour.",
-            image: "./images/wheat_flour.jpeg",
+            image: "./dataset_assets/112-wheat-flour.jpeg",
             tags: ["grain", "flour", "atta"]
           },
           {
@@ -277,7 +277,7 @@
             defaultQuantity: "1 kg",
             suggestedShelfLifeDays: 180,
             description: "Whole grain breakfast rolled oats.",
-            image: "./images/rolledoats.jpeg",
+            image: "./dataset_assets/091-rolledoats.jpeg",
             tags: ["grain", "oats"]
           },
           {
@@ -288,7 +288,7 @@
             defaultQuantity: "500 g",
             suggestedShelfLifeDays: 180,
             description: "High protein white quinoa seeds.",
-            image: "./images/quinoa.jpeg",
+            image: "./dataset_assets/087-quinoa.jpeg",
             tags: ["grain", "seed", "seeds"]
           }
         ]
@@ -309,7 +309,7 @@
             defaultQuantity: "500 ml",
             suggestedShelfLifeDays: 180,
             description: "Cold pressed extra virgin olive cooking oil.",
-            image: "./images/oliveoil.jpeg",
+            image: "./dataset_assets/071-oliveoil.jpeg",
             tags: ["oil", "condiment"]
           },
           {
@@ -320,7 +320,7 @@
             defaultQuantity: "500 g",
             suggestedShelfLifeDays: 365,
             description: "100% pure unfiltered organic forest honey.",
-            image: "./images/honey.jpeg",
+            image: "./dataset_assets/055-honey.jpeg",
             tags: ["sweetener", "condiment"]
           },
           {
@@ -331,7 +331,7 @@
             defaultQuantity: "100 g",
             suggestedShelfLifeDays: 365,
             description: "Aromatic whole black peppercorns in glass jar.",
-            image: "./images/black_pepper.jpeg",
+            image: "./dataset_assets/008-black-pepper.jpeg",
             tags: ["spice", "condiment"]
           },
           {
@@ -342,7 +342,7 @@
             defaultQuantity: "1 kg",
             suggestedShelfLifeDays: 730,
             description: "Mineral-rich unrefined fine pink cooking salt.",
-            image: "./images/pinksalt.jpeg",
+            image: "./dataset_assets/083-pinksalt.jpeg",
             tags: ["salt", "condiment", "pink salt"]
           }
         ]
@@ -363,7 +363,7 @@
             defaultQuantity: "400 ml",
             suggestedShelfLifeDays: 180,
             description: "Hydrating aloe vera & shea butter body lotion.",
-            image: "./images/bodylotion.jpeg",
+            image: "./dataset_assets/011-bodylotion.jpeg",
             tags: ["cosmetic", "skincare"]
           },
           {
@@ -374,7 +374,7 @@
             defaultQuantity: "150 ml",
             suggestedShelfLifeDays: 180,
             description: "Daily mild cleanser with tea tree & vitamin E.",
-            image: "./images/himalyan_facewash.jpeg",
+            image: "./dataset_assets/054-himalyan-facewash.jpeg",
             tags: ["cosmetic", "skincare"]
           },
           {
@@ -385,7 +385,7 @@
             defaultQuantity: "100 ml",
             suggestedShelfLifeDays: 365,
             description: "Non-greasy UV protective facial sunscreen.",
-            image: "./images/sunscreen.jpeg",
+            image: "./dataset_assets/103-sunscreen.jpeg",
             tags: ["cosmetic", "sunscreen", "spf 50"]
           }
         ]
@@ -406,7 +406,7 @@
             defaultQuantity: "1 unit",
             suggestedShelfLifeDays: 730,
             description: "Fast boil automatic shut-off cordless kettle.",
-            image: "./images/electric_kettle.jpeg",
+            image: "./dataset_assets/038-electric-kettle.jpeg",
             tags: ["appliance", "kitchen"]
           },
           {
@@ -417,7 +417,7 @@
             defaultQuantity: "1 unit",
             suggestedShelfLifeDays: 730,
             description: "Multi-speed smoothie maker and food processor.",
-            image: "./images/blender.jpeg",
+            image: "./dataset_assets/010-blender.jpeg",
             tags: ["appliance", "kitchen"]
           },
           {
@@ -428,7 +428,7 @@
             defaultQuantity: "1 unit",
             suggestedShelfLifeDays: 730,
             description: "Even browning with defrost and cancel functions.",
-            image: "./images/twoslicebreadtoaster.jpeg",
+            image: "./dataset_assets/109-twoslicebreadtoaster.jpeg",
             tags: ["appliance", "kitchen", "pop-up toaster"]
           }
         ]
@@ -449,7 +449,7 @@
             defaultQuantity: "1 box",
             suggestedShelfLifeDays: 120,
             description: "Over-the-counter pain reliever and fever reducer.",
-            image: "./images/paracetamol.png",
+            image: "./dataset_assets/077-paracetamol.png",
             tags: ["medicine", "health"]
           }
         ]
@@ -470,7 +470,7 @@
             defaultQuantity: "1 pack",
             suggestedShelfLifeDays: 365,
             description: "Super absorbent 2-ply kitchen tissue paper.",
-            image: "./images/papertowels.png",
+            image: "./dataset_assets/076-papertowels.png",
             tags: ["household", "other"]
           }
         ]
@@ -576,18 +576,62 @@
    *   3. Catalog link: If linked to a master catalog ID (`catalogProductId`), looks it up.
    *   4. Name matching: Searches the user's inventory for an item with the same name.
    *   5. Built-in keywords: Matches common food names (apple, milk, bread, etc.)
-   *      to high-res photos bundled in the `images/` directory.
+   *      to high-res photos bundled in the `dataset_assets/` directory.
    *
    * @param {Object} item - Product or shopping list item.
    * @returns {string|null} Resolved image path/URL or null if no match found.
    */
+  const LEGACY_IMAGE_ASSET_MAP = {
+    'apple.jpeg': '001-apple.jpeg',
+    'banana.jpeg': '002-banana.jpeg',
+    'black_pepper.jpeg': '008-black-pepper.jpeg',
+    'blender.jpeg': '010-blender.jpeg',
+    'bodylotion.jpeg': '011-bodylotion.jpeg',
+    'butter.jpeg': '016-butter.jpeg',
+    'carrot.jpeg': '020-carrot.jpeg',
+    'cheese.jpeg': '023-cheese.jpeg',
+    'detergent.jpeg': '035-detergent.jpeg',
+    'dishwash.jpeg': '036-dishwash.jpeg',
+    'electric_kettle.jpeg': '038-electric-kettle.jpeg',
+    'floorcleaner.jpeg': '040-floorcleaner.jpeg',
+    'greek_yogurt.jpeg': '047-greek-yogurt.jpeg',
+    'himalyan_facewash.jpeg': '054-himalyan-facewash.jpeg',
+    'honey.jpeg': '055-honey.jpeg',
+    'mango.jpeg': '063-mango.jpeg',
+    'milk.jpeg': '065-milk.jpeg',
+    'oliveoil.jpeg': '071-oliveoil.jpeg',
+    'onions.jpeg': '072-onions.jpeg',
+    'orange.jpeg': '073-orange.jpeg',
+    'papertowels.png': '076-papertowels.png',
+    'paracetamol.png': '077-paracetamol.png',
+    'pinksalt.jpeg': '083-pinksalt.jpeg',
+    'potato.jpeg': '085-potato.jpeg',
+    'quinoa.jpeg': '087-quinoa.jpeg',
+    'rice.jpeg': '090-rice.jpeg',
+    'rolledoats.jpeg': '091-rolledoats.jpeg',
+    'sanitizer.jpeg': '092-sanitizer.jpeg',
+    'sunscreen.jpeg': '103-sunscreen.jpeg',
+    'tomato.jpeg': '106-tomato.jpeg',
+    'twoslicebreadtoaster.jpeg': '109-twoslicebreadtoaster.jpeg',
+    'wheat_flour.jpeg': '112-wheat-flour.jpeg'
+  };
+
+  function normalizeAssetPath(rawPath) {
+    if (typeof rawPath !== 'string') return '';
+    const trimmed = rawPath.trim();
+    if (!trimmed) return '';
+    const legacyMatch = trimmed.match(/^(\.\.?\/|\/)?images\/([^/?#]+)$/i);
+    if (legacyMatch && LEGACY_IMAGE_ASSET_MAP[legacyMatch[2]]) {
+      return `${legacyMatch[1] || './'}dataset_assets/${LEGACY_IMAGE_ASSET_MAP[legacyMatch[2]]}`;
+    }
+    return trimmed;
+  }
+
   function resolveProductImage(item) {
     if (!item) return null;
 
     // 1. Direct image property on item (imageUrl or image)
-    const directImg = typeof item.imageUrl === 'string' && item.imageUrl.trim()
-      ? item.imageUrl.trim()
-      : (typeof item.image === 'string' && item.image.trim() ? item.image.trim() : '');
+    const directImg = normalizeAssetPath(item.imageUrl) || normalizeAssetPath(item.image);
     if (directImg) {
       return directImg;
     }
@@ -598,7 +642,7 @@
       if (targetId) {
         const invProd = products.find(p => p && (p.id === targetId || p._id === targetId || String(p._id) === String(targetId)));
         if (invProd) {
-          const invImg = (invProd.imageUrl || invProd.image || '').trim();
+          const invImg = normalizeAssetPath(invProd.imageUrl) || normalizeAssetPath(invProd.image);
           if (invImg) return invImg;
           if (invProd.catalogProductId && typeof CatalogStore !== 'undefined' && CatalogStore.getProductById) {
             const catProd = CatalogStore.getProductById(invProd.catalogProductId);
@@ -621,7 +665,7 @@
     if (typeof products !== 'undefined' && Array.isArray(products)) {
       const nameMatch = products.find(p => p && p.name && p.name.toLowerCase().trim() === rawName);
       if (nameMatch) {
-        const matchImg = (nameMatch.imageUrl || nameMatch.image || '').trim();
+        const matchImg = normalizeAssetPath(nameMatch.imageUrl) || normalizeAssetPath(nameMatch.image);
         if (matchImg) return matchImg;
         if (nameMatch.catalogProductId && typeof CatalogStore !== 'undefined' && CatalogStore.getProductById) {
           const catProd = CatalogStore.getProductById(nameMatch.catalogProductId);
@@ -631,38 +675,38 @@
     }
 
     const assetRules = [
-      { regex: /\b(green\s*apple|red\s*apple|apples?)\b/i, not: /\b(pineapple|apple\s*cider)\b/i, file: './images/apple.jpeg' },
-      { regex: /\b(bananas?|plantains?)\b/i, file: './images/banana.jpeg' },
-      { regex: /\b(oranges?|mandarins?|tangerines?|clementines?)\b/i, file: './images/orange.jpeg' },
-      { regex: /\b(mango(es)?|alphonso)\b/i, file: './images/mango.jpeg' },
-      { regex: /\b(potatoes?|potato|aloo)\b/i, not: /\b(sweet\s*potato)\b/i, file: './images/potato.jpeg' },
-      { regex: /\b(tomatoes?|tomato)\b/i, not: /\b(sauce|ketchup|paste)\b/i, file: './images/tomato.jpeg' },
-      { regex: /\b(onions?|onion|shallots?|pyaz)\b/i, file: './images/onions.jpeg' },
-      { regex: /\b(carrots?|carrot|gajar)\b/i, file: './images/carrot.jpeg' },
-      { regex: /\b(milk|whole\s*milk|dairy\s*milk|toned\s*milk)\b/i, not: /\b(coconut\s*milk|almond\s*milk|soy\s*milk|milk\s*chocolate)\b/i, file: './images/milk.jpeg' },
-      { regex: /\b(butter|makkhan)\b/i, not: /\b(peanut\s*butter|almond\s*butter)\b/i, file: './images/butter.jpeg' },
-      { regex: /\b(cheese|cheddar|mozzarella|parmesan|gouda|paneer)\b/i, file: './images/cheese.jpeg' },
-      { regex: /\b(greek\s*yogurt|yogurt|yoghurt|curd|dahi)\b/i, file: './images/greek_yogurt.jpeg' },
-      { regex: /\b(dishwash\w*|dish\s*soap|dishwasher\s*liquid|dishwasher\s*gel|vim|pril)\b/i, file: './images/dishwash.jpeg' },
-      { regex: /\b(detergent|laundry\s*powder|washing\s*powder|laundry\s*liquid|surf|tide|ariel)\b/i, file: './images/detergent.jpeg' },
-      { regex: /\b(floor\s*cleaner|surface\s*cleaner|lizol|mop\s*cleaner)\b/i, file: './images/floorcleaner.jpeg' },
-      { regex: /\b(saniti[sz]er|disinfectant\s*spray|antibacterial\s*spray|rubbing\s*alcohol)\b/i, file: './images/sanitizer.jpeg' },
-      { regex: /\b(basmati|basmati\s*rice|rice|brown\s*rice|jasmine\s*rice|chawal)\b/i, not: /\b(rice\s*cake|rice\s*flour)\b/i, file: './images/rice.jpeg' },
-      { regex: /\b(wheat\s*flour|whole\s*wheat|flour|atta|maida)\b/i, file: './images/wheat_flour.jpeg' },
-      { regex: /\b(rolled\s*oats|oats?|oatmeal)\b/i, file: './images/rolledoats.jpeg' },
-      { regex: /\b(quinoa)\b/i, file: './images/quinoa.jpeg' },
-      { regex: /\b(olive\s*oil|cooking\s*oil|canola\s*oil|sunflower\s*oil|edible\s*oil)\b/i, file: './images/oliveoil.jpeg' },
-      { regex: /\b(honey|wildflower\s*honey|raw\s*honey)\b/i, file: './images/honey.jpeg' },
-      { regex: /\b(black\s*pepper|peppercorns?|kali\s*mirch)\b/i, file: './images/black_pepper.jpeg' },
-      { regex: /\b(pink\s*salt|himalayan\s*salt|rock\s*salt|table\s*salt|sea\s*salt|salt)\b/i, file: './images/pinksalt.jpeg' },
-      { regex: /\b(body\s*lotion|lotion|body\s*moisturi[sz]er|moisturi[sz]ing\s*lotion)\b/i, file: './images/bodylotion.jpeg' },
-      { regex: /\b(face\s*wash|facewash|facial\s*cleanser|face\s*cleanser)\b/i, file: './images/himalyan_facewash.jpeg' },
-      { regex: /\b(sunscreen|sunblock|spf\s*50|spf\s*30)\b/i, file: './images/sunscreen.jpeg' },
-      { regex: /\b(electric\s*kettle|kettle)\b/i, file: './images/electric_kettle.jpeg' },
-      { regex: /\b(blender|smoothie\s*maker|compact\s*blender|food\s*processor)\b/i, file: './images/blender.jpeg' },
-      { regex: /\b(toaster|bread\s*toaster|2-slice\s*toaster|pop-up\s*toaster)\b/i, file: './images/twoslicebreadtoaster.jpeg' },
-      { regex: /\b(paracetamol|painkiller|tylenol|panadol|acetaminophen|aspirin|crocin)\b/i, file: './images/paracetamol.png' },
-      { regex: /\b(paper\s*towels?|kitchen\s*roll|kitchen\s*towels?|tissue\s*paper|tissues?|napkins?)\b/i, file: './images/papertowels.png' }
+      { regex: /\b(green\s*apple|red\s*apple|apples?)\b/i, not: /\b(pineapple|apple\s*cider)\b/i, file: './dataset_assets/001-apple.jpeg' },
+      { regex: /\b(bananas?|plantains?)\b/i, file: './dataset_assets/002-banana.jpeg' },
+      { regex: /\b(oranges?|mandarins?|tangerines?|clementines?)\b/i, file: './dataset_assets/073-orange.jpeg' },
+      { regex: /\b(mango(es)?|alphonso)\b/i, file: './dataset_assets/063-mango.jpeg' },
+      { regex: /\b(potatoes?|potato|aloo)\b/i, not: /\b(sweet\s*potato)\b/i, file: './dataset_assets/085-potato.jpeg' },
+      { regex: /\b(tomatoes?|tomato)\b/i, not: /\b(sauce|ketchup|paste)\b/i, file: './dataset_assets/106-tomato.jpeg' },
+      { regex: /\b(onions?|onion|shallots?|pyaz)\b/i, file: './dataset_assets/072-onions.jpeg' },
+      { regex: /\b(carrots?|carrot|gajar)\b/i, file: './dataset_assets/020-carrot.jpeg' },
+      { regex: /\b(milk|whole\s*milk|dairy\s*milk|toned\s*milk)\b/i, not: /\b(coconut\s*milk|almond\s*milk|soy\s*milk|milk\s*chocolate)\b/i, file: './dataset_assets/065-milk.jpeg' },
+      { regex: /\b(butter|makkhan)\b/i, not: /\b(peanut\s*butter|almond\s*butter)\b/i, file: './dataset_assets/016-butter.jpeg' },
+      { regex: /\b(cheese|cheddar|mozzarella|parmesan|gouda|paneer)\b/i, file: './dataset_assets/023-cheese.jpeg' },
+      { regex: /\b(greek\s*yogurt|yogurt|yoghurt|curd|dahi)\b/i, file: './dataset_assets/047-greek-yogurt.jpeg' },
+      { regex: /\b(dishwash\w*|dish\s*soap|dishwasher\s*liquid|dishwasher\s*gel|vim|pril)\b/i, file: './dataset_assets/036-dishwash.jpeg' },
+      { regex: /\b(detergent|laundry\s*powder|washing\s*powder|laundry\s*liquid|surf|tide|ariel)\b/i, file: './dataset_assets/035-detergent.jpeg' },
+      { regex: /\b(floor\s*cleaner|surface\s*cleaner|lizol|mop\s*cleaner)\b/i, file: './dataset_assets/040-floorcleaner.jpeg' },
+      { regex: /\b(saniti[sz]er|disinfectant\s*spray|antibacterial\s*spray|rubbing\s*alcohol)\b/i, file: './dataset_assets/092-sanitizer.jpeg' },
+      { regex: /\b(basmati|basmati\s*rice|rice|brown\s*rice|jasmine\s*rice|chawal)\b/i, not: /\b(rice\s*cake|rice\s*flour)\b/i, file: './dataset_assets/090-rice.jpeg' },
+      { regex: /\b(wheat\s*flour|whole\s*wheat|flour|atta|maida)\b/i, file: './dataset_assets/112-wheat-flour.jpeg' },
+      { regex: /\b(rolled\s*oats|oats?|oatmeal)\b/i, file: './dataset_assets/091-rolledoats.jpeg' },
+      { regex: /\b(quinoa)\b/i, file: './dataset_assets/087-quinoa.jpeg' },
+      { regex: /\b(olive\s*oil|cooking\s*oil|canola\s*oil|sunflower\s*oil|edible\s*oil)\b/i, file: './dataset_assets/071-oliveoil.jpeg' },
+      { regex: /\b(honey|wildflower\s*honey|raw\s*honey)\b/i, file: './dataset_assets/055-honey.jpeg' },
+      { regex: /\b(black\s*pepper|peppercorns?|kali\s*mirch)\b/i, file: './dataset_assets/008-black-pepper.jpeg' },
+      { regex: /\b(pink\s*salt|himalayan\s*salt|rock\s*salt|table\s*salt|sea\s*salt|salt)\b/i, file: './dataset_assets/083-pinksalt.jpeg' },
+      { regex: /\b(body\s*lotion|lotion|body\s*moisturi[sz]er|moisturi[sz]ing\s*lotion)\b/i, file: './dataset_assets/011-bodylotion.jpeg' },
+      { regex: /\b(face\s*wash|facewash|facial\s*cleanser|face\s*cleanser)\b/i, file: './dataset_assets/054-himalyan-facewash.jpeg' },
+      { regex: /\b(sunscreen|sunblock|spf\s*50|spf\s*30)\b/i, file: './dataset_assets/103-sunscreen.jpeg' },
+      { regex: /\b(electric\s*kettle|kettle)\b/i, file: './dataset_assets/038-electric-kettle.jpeg' },
+      { regex: /\b(blender|smoothie\s*maker|compact\s*blender|food\s*processor)\b/i, file: './dataset_assets/010-blender.jpeg' },
+      { regex: /\b(toaster|bread\s*toaster|2-slice\s*toaster|pop-up\s*toaster)\b/i, file: './dataset_assets/109-twoslicebreadtoaster.jpeg' },
+      { regex: /\b(paracetamol|painkiller|tylenol|panadol|acetaminophen|aspirin|crocin)\b/i, file: './dataset_assets/077-paracetamol.png' },
+      { regex: /\b(paper\s*towels?|kitchen\s*roll|kitchen\s*towels?|tissue\s*paper|tissues?|napkins?)\b/i, file: './dataset_assets/076-papertowels.png' }
     ];
 
     for (const rule of assetRules) {
@@ -1301,7 +1345,8 @@
   }
 
   // Handle product form submission
-  document.getElementById('productForm').addEventListener('submit', async (e) => {
+  const legacyProductForm = document.getElementById('productForm');
+  if (legacyProductForm && !window.__SAFESHELF_REACT__) legacyProductForm.addEventListener('submit', async (e) => {
     e.preventDefault();
 
     const customImageUrl = (document.getElementById('productImageUrl') ? document.getElementById('productImageUrl').value : '').trim();

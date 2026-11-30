@@ -1293,26 +1293,28 @@
 //   Initializes modules in dependency order, mounts event listeners,
 //   computes initial dashboard metrics, and initiates background cloud sync.
 // ============================================================================
-NavigationModule.init();
-MobileModule.init();
-WebApiModule.init();
-CategoriesModule.init();
-ShoppingListModule.init();
-DashboardModule.updateDashboardMetrics(products);
-InventoryModule.renderProductTable(products);
+if (!window.__SAFESHELF_REACT__) {
+  NavigationModule.init();
+  MobileModule.init();
+  WebApiModule.init();
+  CategoriesModule.init();
+  ShoppingListModule.init();
+  DashboardModule.updateDashboardMetrics(products);
+  InventoryModule.renderProductTable(products);
 
-// Background cloud sync: if user has a valid JWT, sync latest inventory from MongoDB
-if (AuthModule.currentUser && localStorage.getItem('safeshelf_auth_token')) {
-  StorageModule.syncFromServer().then(synced => {
-    if (synced) {
-      products = StorageModule.loadProducts();
-      DashboardModule.updateDashboardMetrics(products);
-      InventoryModule.renderProductTable(products);
-      if (typeof ShoppingListModule !== 'undefined' && ShoppingListModule.syncShoppingList) {
-        ShoppingListModule.syncShoppingList(products);
-      } else if (typeof ShoppingListModule !== 'undefined' && ShoppingListModule.renderShoppingList) {
-        ShoppingListModule.renderShoppingList();
+  // Background cloud sync: if user has a valid JWT, sync latest inventory from MongoDB
+  if (AuthModule.currentUser && localStorage.getItem('safeshelf_auth_token')) {
+    StorageModule.syncFromServer().then(synced => {
+      if (synced) {
+        products = StorageModule.loadProducts();
+        DashboardModule.updateDashboardMetrics(products);
+        InventoryModule.renderProductTable(products);
+        if (typeof ShoppingListModule !== 'undefined' && ShoppingListModule.syncShoppingList) {
+          ShoppingListModule.syncShoppingList(products);
+        } else if (typeof ShoppingListModule !== 'undefined' && ShoppingListModule.renderShoppingList) {
+          ShoppingListModule.renderShoppingList();
+        }
       }
-    }
-  });
+    });
+  }
 }

@@ -145,7 +145,7 @@ app.get('/api/health', (req, res) => res.json({
   authentication: app.locals.jwtReady ? 'configured' : 'not-configured'
 }));
 
-// Serve the frontend single-page application (index.html, css/, js/, images/, dataset_assets/)
+// Serve the frontend single-page application (index.html, css/, js/, dataset_assets/)
 app.use(express.static(__dirname, {
   index: 'index.html',
   dotfiles: 'ignore',

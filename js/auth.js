@@ -27,6 +27,12 @@ let currentEditId = null;
 let sortField = 'expiryDate';
 let sortDirection = 'asc';
 
+function emitSafeShelfChange(topic, detail) {
+  if (typeof window !== 'undefined' && typeof window.dispatchEvent === 'function' && typeof CustomEvent === 'function') {
+    window.dispatchEvent(new CustomEvent('safeshelf:change', { detail: { topic, detail } }));
+  }
+}
+
 // ==========================================
 // SHARED EMAIL VALIDATION HELPER
 // ------------------------------------------------------------
@@ -53,6 +59,10 @@ function isValidEmail(email) {
 // type can be: 'success', 'error', 'warning', or 'info'
 // ==========================================
 function showNotification(message, type = 'info') {
+  if (typeof window !== 'undefined' && window.__SAFESHELF_UI__ && typeof window.__SAFESHELF_UI__.notify === 'function') {
+    window.__SAFESHELF_UI__.notify(message, type);
+    return;
+  }
   // Find (or create) the box that holds all notification messages
   let container = document.getElementById('notificationContainer');
   if (!container) {
@@ -94,6 +104,10 @@ function showNotification(message, type = 'info') {
 // clicks the confirm button.
 // ==========================================
 function showConfirm(title, message, onConfirm, confirmButtonText) {
+  if (typeof window !== 'undefined' && window.__SAFESHELF_UI__ && typeof window.__SAFESHELF_UI__.confirm === 'function') {
+    window.__SAFESHELF_UI__.confirm(title, message, onConfirm, confirmButtonText);
+    return;
+  }
   const modal = document.getElementById('confirmModal');
   const confirmBtn = document.getElementById('confirmModalConfirmBtn');
   if (!modal || !confirmBtn) return;
@@ -150,6 +164,7 @@ const SessionModule = {
   saveStats(stats) {
     try {
       sessionStorage.setItem(this.KEY, JSON.stringify(stats));
+      emitSafeShelfChange('session', stats);
     } catch (e) {
       console.error('Error writing session storage', e);
     }
@@ -567,6 +582,7 @@ const AuthModule = {
     VERSION_KEY: 'safeshelf_data_version',
 
     syncState: 'idle', // 'idle' | 'pending' | 'saved' | 'offline' | 'failed' | 'conflict'
+    syncDetail: '',
     isSyncing: false,
     pendingSync: null,
 
@@ -595,6 +611,9 @@ const AuthModule = {
 
     updateSyncUI(status, detail) {
       this.syncState = status;
+      this.syncDetail = detail || '';
+      emitSafeShelfChange('sync', { status, detail });
+      if (typeof window !== 'undefined' && window.__SAFESHELF_REACT__) return;
       let badge = document.getElementById('cloudSyncStatus');
       if (!badge) {
         const actions = document.querySelector('.header-actions');
@@ -675,17 +694,18 @@ const AuthModule = {
             this.updateSyncUI('saved', timeStr);
 
             products = this.loadProducts();
-            if (typeof DashboardModule !== 'undefined') {
+            if (typeof DashboardModule !== 'undefined' && !window.__SAFESHELF_REACT__) {
               DashboardModule.updateDashboardMetrics(products);
             }
-            if (typeof InventoryModule !== 'undefined') {
+            if (typeof InventoryModule !== 'undefined' && !window.__SAFESHELF_REACT__) {
               InventoryModule.renderProductTable(products);
             }
             if (typeof ShoppingListModule !== 'undefined' && ShoppingListModule.syncShoppingList) {
               ShoppingListModule.syncShoppingList(products);
-            } else if (typeof ShoppingListModule !== 'undefined' && ShoppingListModule.renderShoppingList) {
+            } else if (typeof ShoppingListModule !== 'undefined' && ShoppingListModule.renderShoppingList && !window.__SAFESHELF_REACT__) {
               ShoppingListModule.renderShoppingList();
             }
+            emitSafeShelfChange('data');
             showNotification('Updated with latest cloud changes.', 'info');
           },
           'Load Cloud'
@@ -1225,7 +1245,7 @@ const AuthModule = {
           quantity: '2 kg',
           expiryDate: getOffsetDate(11),
           warrantyDate: '',
-          imageUrl: './images/rice.jpeg',
+          imageUrl: './dataset_assets/090-rice.jpeg',
           description: 'Premium long grain basmati rice stored in pantry container.',
           status: 'Safe'
         },

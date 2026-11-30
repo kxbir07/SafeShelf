@@ -44,7 +44,7 @@ const UserData = require('../server/models/UserData');
       quantity: '2 kg',
       expiryDate: getOffsetDate(11),
       warrantyDate: '',
-      imageUrl: './images/rice.jpeg',
+      imageUrl: './dataset_assets/090-rice.jpeg',
       description: 'Premium long grain basmati rice stored in pantry container.',
       status: 'Safe'
     },
@@ -56,7 +56,7 @@ const UserData = require('../server/models/UserData');
       quantity: '1 jar',
       expiryDate: getOffsetDate(3),
       warrantyDate: '',
-      imageUrl: './images/honey.jpeg',
+      imageUrl: './dataset_assets/055-honey.jpeg',
       description: 'Pure wildflower honey, glass bottle.',
       status: 'Expiring Soon'
     },
@@ -68,7 +68,7 @@ const UserData = require('../server/models/UserData');
       quantity: '2 bottles',
       expiryDate: getOffsetDate(-2),
       warrantyDate: '',
-      imageUrl: './images/dishwash.jpeg',
+      imageUrl: './dataset_assets/036-dishwash.jpeg',
       description: 'Lemon scented environmental-friendly dishwash gel.',
       status: 'Expired'
     },
@@ -80,7 +80,7 @@ const UserData = require('../server/models/UserData');
       quantity: '1 box',
       expiryDate: getOffsetDate(120),
       warrantyDate: getOffsetDate(180),
-      imageUrl: './images/paracetamol.png',
+      imageUrl: './dataset_assets/077-paracetamol.png',
       description: 'Over-the-counter pain reliever and fever reducer.',
       status: 'Safe'
     },
@@ -92,7 +92,7 @@ const UserData = require('../server/models/UserData');
       quantity: '1 Litre',
       expiryDate: getOffsetDate(1),
       warrantyDate: '',
-      imageUrl: './images/milk.jpeg',
+      imageUrl: './dataset_assets/065-milk.jpeg',
       description: 'Pasteurized homogenized full-fat dairy milk.',
       status: 'Expiring Soon'
     }

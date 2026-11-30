@@ -62,7 +62,7 @@ async function runTests() {
       expiryDate: '2027-01-15',
       warrantyDate: '',
       description: 'High quality whole grain rice',
-      imageUrl: '/images/rice.jpeg'
+      imageUrl: '/dataset_assets/090-rice.jpeg'
     };
 
     const createRes = await fetch(`${BASE_URL}/api/products`, {

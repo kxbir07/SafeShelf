@@ -52,7 +52,7 @@ function escapeHTML(value) {
  *
  * Beginner explanation:
  * Attackers can sometimes provide malicious links such as `javascript:alert(1)`.
- * This function guarantees that only genuine local image paths (e.g. `./images/apple.jpeg`
+ * This function guarantees that only genuine local image paths (e.g. `./dataset_assets/001-apple.jpeg`
  * or `/uploads/photo.png`) or secure `https://` URLs are permitted.
  *
  * @param {string} value - The raw image source string.

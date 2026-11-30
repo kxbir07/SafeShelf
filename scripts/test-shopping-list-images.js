@@ -82,7 +82,7 @@ async function runTests() {
         {
           id: 'fruits',
           name: 'Fruits',
-          products: [{ id: 'apple', name: 'Apple', image: './images/apple.jpeg' }]
+          products: [{ id: 'apple', name: 'Apple', image: './dataset_assets/001-apple.jpeg' }]
         }
       ],
       getAllProducts() {
@@ -108,7 +108,7 @@ async function runTests() {
         name: 'Organic Basmati Rice',
         category: 'Food Grains',
         quantity: '2 kg',
-        imageUrl: './images/rice.jpeg'
+        imageUrl: './dataset_assets/090-rice.jpeg'
       },
       {
         id: 'prod_apple_3',
@@ -163,7 +163,7 @@ async function runTests() {
 
       // 4. Asset rules
       const assetRules = [
-        { regex: /\b(green\s*apple|red\s*apple|apples?)\b/i, not: /\b(pineapple|apple\s*cider)\b/i, file: './images/apple.jpeg' }
+        { regex: /\b(green\s*apple|red\s*apple|apples?)\b/i, not: /\b(pineapple|apple\s*cider)\b/i, file: './dataset_assets/001-apple.jpeg' }
       ];
       for (const rule of assetRules) {
         if (rule.regex.test(rawName)) {
@@ -197,7 +197,7 @@ async function runTests() {
     // Test resolution for Apple (fallback to asset rule)
     const appleItem = { name: 'Apple', productId: 'prod_apple_3' };
     const img3 = resolveProductImage(appleItem, mockProducts);
-    assert(img3 === './images/apple.jpeg', 'Apple resolves to ./images/apple.jpeg via assetRules fallback');
+    assert(img3 === './dataset_assets/001-apple.jpeg', 'Apple resolves to ./dataset_assets/001-apple.jpeg via assetRules fallback');
 
     // Test resolution for an item without an image (should return null -> trigger initials monogram)
     const noImageItem = { name: 'Custom Plastic Bucket', productId: 'prod_tool_4' };
@@ -248,7 +248,7 @@ async function runTests() {
         assert(resolved === '/uploads/6f51b0ea-a29b-4607-8aa4-af611b95b003.jpg', '"Grow bag" resolves to /uploads/ image in Kabir\'s list');
       }
       if (item.name === 'Apple') {
-        assert(resolved === './images/apple.jpeg', '"Apple" resolves to ./images/apple.jpeg in Kabir\'s list');
+        assert(resolved === './dataset_assets/001-apple.jpeg', '"Apple" resolves to ./dataset_assets/001-apple.jpeg in Kabir\'s list');
       }
     });
 

@@ -64,6 +64,7 @@
           category.products.push({ id: String(item.id || ('api_' + index)), name: item.name, brand: item.brand || '', categoryId: category.id, defaultQuantity: '1 unit', suggestedShelfLifeDays: 30, description: item.description || '', image: item.image || '', tags: [categoryName.toLowerCase(), 'api'], price: item.price, currency: item.currency || 'USD', priceIsEstimate: Boolean(item.priceIsEstimate), source: 'api' });
         });
         console.info('SafeShelf API enrichment complete; duplicate product names skipped.');
+        if (typeof emitSafeShelfChange === 'function') emitSafeShelfChange('catalog');
       }).catch(error => console.info('SafeShelf is using the local dataset fallback:', error.message));
   }
 })();

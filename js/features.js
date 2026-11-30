@@ -426,7 +426,9 @@
     },
 
     saveShoppingList(items) {
-      return StorageModule.saveShoppingList(AuthModule.currentUser ? AuthModule.currentUser.id : null, items);
+      const res = StorageModule.saveShoppingList(AuthModule.currentUser ? AuthModule.currentUser.id : null, items);
+      if (typeof emitSafeShelfChange === 'function') emitSafeShelfChange('shopping');
+      return res;
     },
 
     getSuppressedProductIds() {
@@ -727,6 +729,10 @@
     // Sets the active filter tab (All, To Buy, Purchased)
     setFilter(filter) {
       this.currentFilter = filter;
+      if (typeof window !== 'undefined' && window.__SAFESHELF_REACT__) {
+        if (typeof emitSafeShelfChange === 'function') emitSafeShelfChange('shopping');
+        return;
+      }
       document.querySelectorAll('#shoppingFilterTabs .tab-btn').forEach(btn => {
         if (btn.dataset.filter === filter) btn.classList.add('active');
         else btn.classList.remove('active');
@@ -736,6 +742,10 @@
 
     // Renders the Shopping List UI (applies both status and category filters)
     renderShoppingList() {
+      if (typeof window !== 'undefined' && window.__SAFESHELF_REACT__) {
+        if (typeof emitSafeShelfChange === 'function') emitSafeShelfChange('shopping');
+        return;
+      }
       const list = this.getShoppingList();
       const tbody = document.getElementById('shoppingTableBody');
       const emptyState = document.getElementById('shoppingEmptyState');
