@@ -12,7 +12,6 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,500;0,9..144,600;0,9..144,700;1,9..144,500&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
 
-  <link rel="stylesheet" href="css/styles.css?v=6">
   <script src="https://cdn.jsdelivr.net/npm/@emailjs/browser@4/dist/email.min.js"></script>
 </head>
 <body>
@@ -21,22 +20,18 @@
   <script>window.__SAFESHELF_REACT__ = true;</script>
 
   <!-- React 18 Runtime (local self-hosted vendor scripts) -->
-  <script src="js/vendor/react.js"></script>
-  <script src="js/vendor/react-dom.js"></script>
+  <script src="/js/vendor/react.js"></script>
+  <script src="/js/vendor/react-dom.js"></script>
 
   <!-- SafeShelf Core Business Logic & Data Modules -->
-  <script src="js/config.js?v=6"></script>
-  <script src="js/auth.js?v=6"></script>
-  <script src="js/inventory.js?v=6"></script>
-  <script src="js/dataset-catalog.js?v=4"></script>
-  <script src="js/features.js?v=6"></script>
-  <script src="js/dashboard.js?v=6"></script>
+  <script src="/js/config.js?v=6"></script>
+  <script src="/js/auth.js?v=6"></script>
+  <script src="/js/inventory.js?v=6"></script>
+  <script src="/js/dataset-catalog.js?v=4"></script>
+  <script src="/js/features.js?v=6"></script>
+  <script src="/js/dashboard.js?v=6"></script>
 
-  <!-- SafeShelf React UI Components -->
-  <script src="js/react/ui-helpers.js?v=1"></script>
-  <script src="js/react/views-core.js?v=1"></script>
-  <script src="js/react/views-secondary.js?v=1"></script>
-  <script src="js/react/modals.js?v=1"></script>
-  <script src="js/react/app.js?v=1"></script>
+  <!-- SafeShelf Vite Entry (bundles CSS and React.createElement UI modules) -->
+  <script type="module" src="/src/main.js"></script>
 </body>
 </html>

@@ -99,10 +99,21 @@ async function runTests() {
     assert(foundInList !== undefined, 'Created product is present in inventory listing');
     assert(foundInList.name === 'Organic Brown Rice 5kg', 'Inventory listing item name is correct');
 
-    // Also test GET /api/products/:id
-    const getSingleRes = await fetch(`${BASE_URL}/api/products/${createdProductId}`);
+    // Public catalog item lookup remains accessible without auth
+    const pubSingleRes = await fetch(`${BASE_URL}/api/products/1`);
+    const pubSingleData = await pubSingleRes.json();
+    assert(pubSingleRes.status === 200 && pubSingleData.product && pubSingleData.product.source === 'dataset', 'Public GET /api/products/1 dataset lookup succeeded');
+
+    // Unauthenticated GET /api/products/:id for user product must be denied (401)
+    const unauthSingleRes = await fetch(`${BASE_URL}/api/products/${createdProductId}`);
+    assert(unauthSingleRes.status === 401, 'Unauthenticated GET /api/products/:id rejected with HTTP 401');
+
+    // Authenticated owner GET /api/products/:id
+    const getSingleRes = await fetch(`${BASE_URL}/api/products/${createdProductId}`, {
+      headers: { Authorization: `Bearer ${token}` }
+    });
     const getSingleData = await getSingleRes.json();
-    assert(getSingleRes.status === 200, 'GET /api/products/:id responded with HTTP 200 OK');
+    assert(getSingleRes.status === 200, 'Authenticated GET /api/products/:id responded with HTTP 200 OK');
     assert(getSingleData.product && getSingleData.product.name === 'Organic Brown Rice 5kg', 'Product retrieved by ID');
 
     // 4. UPDATE (PUT /api/products/:id)
@@ -149,6 +160,12 @@ async function runTests() {
       body: JSON.stringify({ email: userBEmail, password: 'Password123!' })
     });
     const tokenB = (await loginBRes.json()).token;
+
+    // User B tries to read User A's product -> 404
+    const crossReadRes = await fetch(`${BASE_URL}/api/products/${createdProductId}`, {
+      headers: { Authorization: `Bearer ${tokenB}` }
+    });
+    assert(crossReadRes.status === 404, 'User B cannot read User A product (HTTP 404)');
 
     // User B tries to update User A's product -> 404
     const hijackRes = await fetch(`${BASE_URL}/api/products/${createdProductId}`, {

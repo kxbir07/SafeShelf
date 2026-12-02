@@ -1,0 +1,17 @@
+/* ============================================================================
+ * SafeShelf — Tailwind CSS v4 Entry (Phase 5)
+ * - Disables Preflight cleanly by importing theme.css and omitting preflight.css.
+ * - Uses `@theme prefix(tw)` so all generated utilities require `tw:` and
+ *   cannot collide with css/styles.css classes (.ring, .t, .m, .g, .w, .c, .pr, .pl).
+ * - Uses `@tailwind utilities source(none)` + explicit @source globs so only
+ *   index.html and src/** are scanned (never legacy js/ or archived scripts).
+ * ============================================================================ */
+
+@layer theme, base, components, utilities;
+@import "tailwindcss/theme.css" layer(theme);
+@theme prefix(tw) {}
+@tailwind utilities source(none);
+
+@source "../../index.html";
+@source "../**/*.js";
+@source "../**/*.jsx";

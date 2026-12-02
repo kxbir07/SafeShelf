@@ -14,6 +14,9 @@ npm-debug.log*
 .DS_Store
 Thumbs.db
 
+# Vite production build output
+dist/
+
 # Local backups and browser/test artifacts
 _backup*/
 *.bak

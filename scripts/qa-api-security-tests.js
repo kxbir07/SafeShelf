@@ -77,6 +77,15 @@ async function runApiSecurityTests() {
     logTest('Products Categories API', false, e.message);
   }
 
+  try {
+    const res = await fetch(`${BASE_URL}/api/products/1`);
+    const data = await res.json();
+    const passed = res.status === 200 && data.product && data.product.source === 'dataset';
+    logTest('Public Dataset Product Lookup (/api/products/1)', passed, `status=${res.status}`);
+  } catch (e) {
+    logTest('Public Dataset Product Lookup (/api/products/1)', false, e.message);
+  }
+
   // 4. Auth Validation: Register User A
   try {
     const badReg = await fetch(`${BASE_URL}/api/auth/register`, {
@@ -265,6 +274,59 @@ async function runApiSecurityTests() {
     logTest('Protected Endpoint Rejects Unauthenticated Request (401)', passed, `status=${noAuthRes.status}`);
   } catch (e) {
     logTest('Protected Endpoint Rejects Unauthenticated Request', false, e.message);
+  }
+
+  // 7b. User Product Record Access Control (GET /api/products/:id)
+  try {
+    const createRes = await fetch(`${BASE_URL}/api/products`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${tokenA}` },
+      body: JSON.stringify({
+        name: 'User A Private Pantry Item',
+        category: 'Dairy',
+        quantity: '1 carton',
+        expiryDate: '2027-06-01'
+      })
+    });
+    const createData = await createRes.json();
+    const prodId = createData?.product?.id;
+
+    const unauthGet = await fetch(`${BASE_URL}/api/products/${prodId}`);
+    const unauthBody = await unauthGet.json().catch(() => ({}));
+    logTest(
+      'User Product GET /api/products/:id Rejects Unauthenticated Access (401)',
+      unauthGet.status === 401 && !unauthBody.product,
+      `status=${unauthGet.status}`
+    );
+
+    const crossGet = await fetch(`${BASE_URL}/api/products/${prodId}`, {
+      headers: { Authorization: `Bearer ${tokenB}` }
+    });
+    const crossBody = await crossGet.json().catch(() => ({}));
+    logTest(
+      'User Product GET /api/products/:id Rejects Cross-Account Access (404)',
+      crossGet.status === 404 && !crossBody.product,
+      `status=${crossGet.status}`
+    );
+
+    const ownerGet = await fetch(`${BASE_URL}/api/products/${prodId}`, {
+      headers: { Authorization: `Bearer ${tokenA}` }
+    });
+    const ownerBody = await ownerGet.json().catch(() => ({}));
+    logTest(
+      'User Product GET /api/products/:id Allows Authenticated Owner (200)',
+      ownerGet.status === 200 && ownerBody.product?.name === 'User A Private Pantry Item',
+      `status=${ownerGet.status}`
+    );
+
+    if (prodId) {
+      await fetch(`${BASE_URL}/api/products/${prodId}`, {
+        method: 'DELETE',
+        headers: { Authorization: `Bearer ${tokenA}` }
+      });
+    }
+  } catch (e) {
+    logTest('User Product Record Access Control', false, e.message);
   }
 
   // 8. Image Uploads Validation & Security

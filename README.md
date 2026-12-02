@@ -1,282 +1,269 @@
 # SafeShelf — Household Pantry & Freshness Ledger
 
-**SafeShelf** is a full-stack household inventory, expiration tracking, appliance warranty, and shopping management web application. It combines an **offline-first browser experience** (`localStorage` + bundled 112-product catalog) with an **Express.js + MongoDB** backend supporting multi-tenant JWT authentication, Optimistic Concurrency Control (OCC), validated image uploads, and RFC 4180 CSV shopping list imports.
+SafeShelf is a full-stack household pantry, expiration tracking, appliance warranty, and shopping list web application. It pairs a **React 18 / Vite SPA frontend** with **local-first browser persistence** (`localStorage`, `sessionStorage`, and a bundled 112-product catalog) and a **Node.js / Express + MongoDB** backend supporting JWT authentication, Optimistic Concurrency Control (OCC), validated image uploads, and RFC 4180 CSV shopping list imports.
 
 ---
 
 ## Table of Contents
 
-1. [Features](#1-features)
+1. [Project Overview](#1-project-overview)
 2. [Technology Stack](#2-technology-stack)
-3. [System Architecture & Data Flow](#3-system-architecture--data-flow)
-4. [Project Structure](#4-project-structure)
-5. [Dataset Overview](#5-dataset-overview)
-6. [Getting Started](#6-getting-started)
-7. [Running the Application](#7-running-the-application)
-8. [Testing & Verification](#8-testing--verification)
-9. [Security & Viva Quick Reference](#9-security--viva-quick-reference)
-10. [Known Scope & Notes](#10-known-scope--notes)
+3. [Architecture](#3-architecture)
+4. [Features](#4-features)
+5. [Installation and Setup](#5-installation-and-setup)
+6. [Running and Building](#6-running-and-building)
+7. [Testing](#7-testing)
+8. [Security and Data Handling](#8-security-and-data-handling)
+9. [Project Structure](#9-project-structure)
+10. [Known Limitations](#10-known-limitations)
 
 ---
 
-## 1. Features
+## 1. Project Overview
 
-### Dashboard & Freshness Overview
-- Dynamic KPI summary cards for **Total Provisions**, **Expiring Soon**, **Low Stock**, and **Expired** items.
-- **Urgent Alerts**, **Freshness Health** progress bar, **Category Distribution**, and **Recent Provisions** table with quick actions.
-- Live cloud sync badge (`☁️ Synced`, `☁️ Syncing…`, `☁️ Offline`, `⚠️ Conflict`, `⚠️ Sync error`).
+SafeShelf helps households track what they have on hand, catch items before they expire, monitor appliance warranties, and maintain a replenishment list even when MongoDB is unavailable.
 
-### Pantry Inventory Management
-- Full **Create, Read, Update, Delete (CRUD)** workflow via a slide-over drawer and inline action controls.
-- Switch between **Table View** and **Retail Card Grid View** with department filtering and real-time search.
-- Detailed **Product Specification Modal** showing quantity, expiry countdown, warranty metadata, and notes.
-- Form validation (required name up to 100 chars, valid category, numeric/unit quantity checks, ISO date validation) and category-based expiration date suggestions.
-
-### Product Catalog & External Enrichment
-- Bundled **112-product household catalog** across **10 pantry departments** with local images and estimated shelf-life durations.
-- Instant client-side search & category filtering with offline fallback when MongoDB is unreachable.
-- Optional DummyJSON external catalog enrichment with an in-memory **30-minute TTL cache** and duplicate suppression.
-
-### Expiry Tracker & Appliance Warranty Ledger
-- **Expiry Tracker:** Groups inventory into **Urgent** (`≤ 3` days / expired), **Upcoming** (`4–7` days), and **Safe** (`> 7` days) buckets.
-- **Warranty Ledger:** Tracks household appliances and electronics with countdowns and active/expiring/expired status badges.
-
-### Shopping List & Automation
-- Quick-add grocery items, adjust quantities, toggle purchased status (with strikethrough styling), and **Clear Completed** items.
-- **Auto Low-Stock Sync:** Items at low stock (`≤ 1` unit or out of stock) automatically populate the shopping list unless suppressed until replenished.
-- **CSV Bulk Import (`/api/shopping-import/preview`):** Upload `.csv` grocery lists with interactive preview before adding items.
-- Print-ready shopping layout (`@media print`).
-
-### Analytics, Notifications & Settings
-- **Analytics:** Freshness health score gauge, department allocation breakdown, and browser session telemetry.
-- **Notification Center:** Urgent alerts popover and dedicated view with user-scoped alert dismissals.
-- **Settings & Backup:** Update household profile details, toggle low-stock EmailJS alerts, and perform schema-validated **JSON Export / Restore** backups.
+**Key capabilities:**
+- Multi-tenant household accounts with JWT authentication (`POST /api/auth/register`, `POST /api/auth/login`, `PUT /api/auth/profile`)
+- Pantry inventory management with Table and Grid views, category/status filters, detail drawer, and product photo uploads
+- Visual expiry timeline, 4-stage expiry triage board, and appliance warranty ledger
+- Smart shopping list with low-stock/out-of-stock auto-sync, CSV import preview, and print layout
+- Offline-first catalog search backed by 112 local household items (`data/products.json`) and optional DummyJSON enrichment
+- Schema-validated JSON export and restore backups
 
 ---
 
 ## 2. Technology Stack
 
-| Layer | Technologies Used | Role in SafeShelf |
+| Layer | Technology / Version | Role in SafeShelf |
 | :--- | :--- | :--- |
-| **Frontend UI** | React 18 (UMD bundles in `js/vendor/`), ES6+ JavaScript, HTML5, CSS3 Custom Properties | Renders the responsive Single-Page Application (SPA), modals, drawers, and design system without requiring a bundler build step. |
-| **Client Domain Logic** | Vanilla ES6+ modules (`js/config.js`, `auth.js`, `inventory.js`, `features.js`, `dashboard.js`, `dataset-catalog.js`) | Handles XSS sanitization, `localStorage` persistence, OCC cloud sync, catalog merging, low-stock rules, and analytics math. |
-| **Backend Server** | Node.js (v18.17+ / v20+), Express 4.21 | Serves static frontend files, REST API endpoints, security middleware, and graceful offline handling. |
-| **Database** | MongoDB, Mongoose 8.9 | Stores `User`, `Product`, and versioned `UserData` documents with multi-tenant `userId` isolation. |
-| **Security & Uploads** | `helmet`, `express-rate-limit`, `jsonwebtoken` (HS256), `bcryptjs`, `multer` | Enforces CSP headers, rate limiting, JWT auth, salted password hashing, magic-byte image checks, and streaming CSV parsing. |
-| **Testing** | Node.js native test scripts, Playwright (Google Chrome) | Validates API security, OCC concurrency, DB offline resilience, CRUD persistence, and end-to-end browser flows. |
+| **UI & Syntax** | React `18.3.1` (UMD vendor), ReactDOM `18.3.1`, JSX | Component rendering, hooks, and declarative UI templates (`src/**/*.jsx`) compiled via Vite classic JSX transform |
+| **Build Tool** | Vite `^8.4.0` | Development server (`:5173`) with `/api` proxy and production bundling into `dist/` |
+| **Routing** | React Router (`react-router-dom@^6.30.6`) | `BrowserRouter`, `Routes`, `Route`, `NavLink`, `Link`, and `ProtectedRoute` auth gating |
+| **State Management** | React Context API (`createContext`, `useContext`) | `AppContext` / `useAppContext()` in `src/context/AppContext.jsx` for shared user/auth, alert preferences, cloud sync status, and toasts |
+| **HTTP Clients** | Axios `^1.21.1` & native `fetch()` | Axios (`src/services/api.js`) handles React JSON auth/profile/catalog API calls with JWT interceptors; native `fetch()` handles Multer `FormData` uploads, classic `js/*.js` module sync/CRUD, and backend DummyJSON fetches |
+| **Styling** | CSS3 + Tailwind CSS `4.3.5` (`@tailwindcss/vite`) | `css/styles.css` provides the core design system and responsive breakpoints; Tailwind CSS v4 is configured with Preflight disabled and `tw:` prefix in a 3-component pilot |
+| **Client Storage** | `localStorage`, `sessionStorage` | Offline inventory, shopping lists, JWT token, OCC revision tracking, dismissed alerts, and tab-scoped telemetry (`SessionModule`) |
+| **Backend Server** | Node.js, Express `^4.21.2` | REST API routing, static asset/SPA serving, error handling, and MongoDB fallback handling |
+| **Database & ODM** | MongoDB, Mongoose `^8.9.5` | `User`, `Product`, and versioned `UserData` collections with multi-tenant `userId` isolation |
+| **Security & Uploads** | `jsonwebtoken@^9.0.2`, `bcryptjs@^2.4.3`, `multer@^1.4.5-lts.1`, `helmet@^8.0.0`, `express-rate-limit@^7.5.0`, `dotenv@^16.4.7` | HS256 JWT auth, cost-12 bcrypt hashing, in-memory image/CSV uploads, CSP headers, IP rate limiting, and env config |
+| **Dev & QA Tooling** | `nodemon@^3.1.9`, `playwright@^1.64.1`, EmailJS browser SDK CDN | Backend auto-reload (`dev:server`), browser E2E QA scripts, and optional client-side EmailJS hook (placeholder config only) |
 
 ---
 
-## 3. System Architecture & Data Flow
+## 3. Architecture
 
-SafeShelf follows a **Client-Server Architecture with Offline-First Local Persistence**:
+SafeShelf uses a **hybrid architecture** that pairs a modern Vite-bundled React/JSX application (`src/`) with existing global browser modules (`js/`) and a single Express backend (`server.js`).
 
 ```mermaid
 flowchart TB
-    Browser["Browser SPA (index.html + React 18 + Client Modules)<br/>Local Cache: localStorage & sessionStorage"]
-    Server["Express.js REST API (server.js)<br/>Helmet CSP | Rate Limiter | JWT Auth | Multer"]
-    DB[("MongoDB via Mongoose<br/>Users | Products | UserData")]
-    Fallback[("Local Dataset Fallback<br/>data/products.json + dataset_assets/")]
+    HTML["index.html<br/>UMD React 18.3.1 + Classic js/* Modules + /src/main.js"]
+    ReactApp["Vite React/JSX App (src/)<br/>BrowserRouter -> AppProvider -> SafeShelfApp"]
+    Axios["Axios Client (src/services/api.js)<br/>JSON Auth, Profile & Picker Calls"]
+    ClassicJS["Classic Domain Modules (js/)<br/>StorageModule (fetch), CatalogStore, BackupModule"]
+    Express["Express Server (server.js)<br/>Helmet | Rate Limit | Auth | Multer | SPA Fallback"]
+    Mongo[("MongoDB (Mongoose)<br/>Users | Products | UserData")]
+    LocalData[("Local Fallback<br/>data/products.json + dataset_assets/")]
 
-    Browser <-->|"HTTP REST + Bearer JWT + JSON / FormData"| Server
-    Server <-->|"Mongoose ODM (when online)"| DB
-    Server -.->|"Automatic fallback when offline"| Fallback
+    HTML --> ReactApp
+    ReactApp --> Axios
+    ReactApp <-->|"Bridges & CustomEvents"| ClassicJS
+    Axios -->|"REST JSON + Bearer JWT"| Express
+    ClassicJS -->|"Inventory CRUD, OCC Sync & Uploads (fetch)"| Express
+    Express <-->|"Mongoose ODM"| Mongo
+    Express -.->|"Offline fallback"| LocalData
 ```
 
-### Key Architectural Flows
-1. **Authentication (`POST /api/auth/register`, `POST /api/auth/login`):**
-   - Passwords are hashed using `bcryptjs` (`12` salt rounds).
-   - Valid login issues a signed JWT (`safeshelf_auth_token` stored client-side) checked by `server/middleware/auth.js`.
-2. **Multi-Tenant Isolation:**
-   - Every user provision and `UserData` document is scoped by `userId: req.user.sub`, preventing cross-account reads or writes.
-3. **Optimistic Concurrency Control (OCC):**
-   - Each user's cloud state (`UserData`) carries an integer `version`.
-   - Updates verify the client's base `version` against MongoDB; mismatches return **HTTP 409 Conflict** with the latest server payload instead of silently overwriting concurrent edits.
-4. **Offline Resilience:**
-   - If MongoDB is stopped or unreachable, `server.js` sets `app.locals.mongoReady = false`.
-   - Catalog routes continue serving all 112 items from `data/products.json`, while auth/cloud-sync endpoints return `503 Service Unavailable` and the UI remains usable via `localStorage`.
+### Entry Point, Script Loading Order & Single React Runtime
+1. [index.html](index.html) defines `<div id="root"></div>` and sets `window.__SAFESHELF_REACT__ = true` (which prevents [js/dashboard.js](js/dashboard.js) from running its legacy non-React DOM bootstrapper).
+2. Classic `<script>` tags load sequentially before the Vite module entry:
+   - Self-hosted React 18.3.1 UMD bundles: `js/vendor/react.js` and `js/vendor/react-dom.js`
+   - Global domain modules: `js/config.js` → `js/auth.js` → `js/inventory.js` → `js/dataset-catalog.js` → `js/features.js` → `js/dashboard.js`
+3. `<script type="module" src="/src/main.js"></script>` loads `css/styles.css`, `src/styles/tailwind.css`, and the JSX modules, then calls `mountSafeShelfApp()` ([src/components/App.jsx](src/components/App.jsx)).
+4. **Single React Runtime:** [vite.config.js](vite.config.js) aliases `/^react$/` and `/^react-dom$/` to [src/shims/react.js](src/shims/react.js) and [src/shims/react-dom.js](src/shims/react-dom.js), re-exporting `window.React` and `window.ReactDOM`. Both `react-router-dom` and Vite-compiled classic JSX (`React.createElement`) run against the same `18.3.1` runtime without bundling a duplicate copy of React.
+
+### Key Directories & Compatibility Bridges
+- **`src/`:** Active React/JSX frontend — routes (`ProtectedRoute`, `routeMap.js`), `AppContext`, Axios client (`src/services/api.js`), views (`ViewsCore.jsx`, `ViewsSecondary.jsx`), overlays (`Modals.jsx`), primitives (`UiHelpers.jsx`), React shims, and Tailwind entry CSS.
+- **`js/`:** Classic global modules owning client-side `localStorage`/`sessionStorage` persistence, OCC cloud sync (`StorageModule`), catalog storage (`CatalogStore`), backup serialization (`BackupModule`), and validation helpers. `src/components/App.jsx` bridges legacy calls (`window.navigateToView`, `NavigationModule.navigateToView`, `window.__SAFESHELF_UI__`, and `'safeshelf:change'` custom events) directly into React Router and React state.
+- **`server/`:** Express middleware (`auth.js`), Mongoose models (`User.js`, `Product.js`, `UserData.js`), and route modules (`auth.js`, `products.js`, `userData.js`, `uploads.js`, `shoppingImport.js`).
+- **`data/` & `dataset_assets/`:** `data/products.json` holds the 112-item reference pantry dataset (alongside category summary/slice exports in `data/category-summary.json` and `data/products-by-category/`), paired with 112 product images under `dataset_assets/`.
+- **Development vs Production Serving:** During development, Vite serves `index.html` on `:5173` and proxies `/api`, `/uploads`, and `/dataset_assets` to Express on `:3000`. In production, `npm run build` compiles `src/` and copies the required classic `js/` scripts into `dist/`. `server.js` serves `dist/` (when `dist/index.html` exists) with an SPA history fallback (`app.get('*', ...)`) while returning JSON `404` for unmatched `/api/*` requests.
 
 ---
 
-## 4. Project Structure
+## 4. Features
 
-```text
-SafeShelf-main/
-├── css/
-│   └── styles.css                    # Design tokens, responsive layouts, print styles
-├── data/
-│   ├── products.json                 # Master 112-product local catalog dataset
-│   ├── category-summary.json         # Summary of all 10 categories & counts
-│   └── products-by-category/         # Per-department JSON dataset slices
-├── dataset_assets/                   # 112 high-resolution product images
-├── js/
-│   ├── config.js                     # XSS escaping (escapeHTML), URL sanitizers, EmailJS config
-│   ├── auth.js                       # AuthModule, StorageModule (localStorage + OCC sync), SessionModule
-│   ├── inventory.js                  # CatalogStore, InventoryModule, resolveProductImage()
-│   ├── features.js                   # ShoppingListModule, low-stock sync, EmailModule
-│   ├── dashboard.js                  # Dashboard metrics, expiry/warranty calculators, backup/restore
-│   ├── dataset-catalog.js            # Bundled catalog helper & external merge logic
-│   ├── react/
-│   │   ├── app.js                    # Root React app shell, navigation & auth view
-│   │   ├── ui-helpers.js             # Shared UI primitives & badges
-│   │   ├── views-core.js             # Dashboard, Inventory, Expiry & Catalog views
-│   │   ├── views-secondary.js        # Shopping, Warranties, Analytics, Notifications & Settings views
-│   │   └── modals.js                 # Add/Edit drawer, Details modal, Confirm dialog & Backup modal
-│   └── vendor/
-│       ├── react.js                  # React 18 production UMD runtime
-│       └── react-dom.js              # ReactDOM 18 production UMD runtime
-├── scripts/
-│   ├── import-products.js            # Seeds the 112-product dataset into MongoDB
-│   ├── seed-demo.js                  # Seeds demo account (demo@safeshelf.com) into MongoDB
-│   ├── live-demo.js                  # Playwright automated interactive demo walkthrough
-│   ├── test-non-db-features.js       # Security headers, CSV, magic-byte uploads, backup & validators
-│   ├── test-batch2-concurrency.js    # OCC conflict handling & logout cleanup tests
-│   ├── test-db-resilience.js         # MongoDB disconnect/recovery resilience suite
-│   ├── test-product-persistence.js   # Live MongoDB Product CRUD & isolation tests
-│   ├── test-shopping-list-images.js  # Shopping list image & initials fallback verification
-│   ├── qa-api-security-tests.js      # Live backend API & security integration tests
-│   └── qa-browser-tests.js           # Playwright end-to-end browser QA suite
-├── server/
-│   ├── middleware/
-│   │   └── auth.js                   # JWT verification & ObjectId validation
-│   ├── models/
-│   │   ├── Product.js                # Catalog & user inventory Mongoose schema
-│   │   ├── User.js                   # User account & password hash schema
-│   │   └── UserData.js               # Versioned per-user settings, shopping list & state schema
-│   └── routes/
-│       ├── auth.js                   # Register, login & profile update endpoints
-│       ├── products.js               # Catalog search, categories & user product CRUD
-│       ├── shoppingImport.js         # RFC 4180 streaming CSV preview endpoint
-│       ├── uploads.js                # Multer image upload with binary magic-byte validation
-│       └── userData.js               # OCC-protected user cloud state synchronization
-├── uploads/
-│   └── .gitkeep                      # Runtime directory for user-uploaded product photos
-├── .env.example                      # Environment variable template
-├── .gitignore                        # Excludes .env, node_modules, logs, runtime uploads & QA artifacts
-├── index.html                        # Application entry HTML mounting the React 18 SPA
-├── package.json                      # Dependencies and npm scripts
-├── package-lock.json                 # Locked dependency tree
-├── README.md                         # Project documentation
-└── server.js                         # Express server entry point & MongoDB lifecycle
-```
+- **Authentication & Household Settings (`/login`, `/settings`):** Email/password registration and sign-in, household display name/email updates (`PUT /api/auth/profile`), alert visibility toggles, and configurable expiry reminder thresholds (`3`, `7`, `14`, or `30` days).
+- **Dashboard (`/dashboard`):** Freshness integrity ring, needs-attention summary, interactive expiry timeline across urgency zones, top categories breakdown, and quick navigation.
+- **Pantry Inventory (`/inventory`):** Full create, edit, quick quantity adjustment, and delete workflows with Table/Grid toggle, search, category and status URL query filtering (`?category=...&status=...`), product detail slide-over drawer, and Multer image uploads.
+- **Catalog Explorer (`/catalog`) & Picker:** Browse and search 112 bundled items across 10 departments (plus optional DummyJSON API results when reachable), inspect reference metadata in a preview modal, and autofill new pantry items or add directly to the shopping list.
+- **Expiry Tracker (`/expiry`):** Groups inventory items into expired, expiring soon, upcoming, and fresh views with quick replenishment actions.
+- **Appliance Warranty Ledger (`/warranty`):** Tracks items with warranty end dates, active/expiring/expired counts, and remaining coverage bars.
+- **Shopping List (`/shopping`):** Quick-add items, purchased state toggles, automatic inclusion of low-stock or out-of-stock pantry items (with dismissal/suppression support), RFC 4180 CSV file preview/import, and `@media print` sheet formatting.
+- **Analytics (`/analytics`):** Freshness distribution, department breakdown charts, and tab-scoped `SessionModule` activity stats (session start, products added, catalog searches).
+- **Notification Center (`/notifications`) & Popover:** Surfaces active expiry and low-stock alerts with per-item dismissal and restore controls.
+- **JSON Backup & Restore (`/settings`):** Schema-validated household export (`BackupModule.exportCurrentUser`) and import (`handleRestoreBackup`) covering inventory, shopping list, suppression/dismissal lists, and alert preferences, plus household data clear confirmation.
 
 ---
 
-## 5. Dataset Overview
-
-- The master catalog in `data/products.json` contains **112 curated products** across **10 pantry departments**, accompanied by per-category slices in `data/products-by-category/` and category counts in `data/category-summary.json`.
-- All bundled product images reside in `dataset_assets/` using relative paths from the project root.
-- Prices in the dataset are illustrative estimates rather than live retail pricing.
-- One source item (`Himalyan Facewash`, originally unlabeled) is categorized under `Personal Care` by name inference.
-- In MongoDB, products are stored in a single `products` collection indexed by `category` and normalized name rather than separate collections per department.
-
----
-
-## 6. Getting Started
+## 5. Installation and Setup
 
 ### Prerequisites
-- **Node.js:** v18.17+ or v20+ LTS
-- **npm:** v9+
-- **MongoDB (Optional for offline mode, required for cloud accounts):** Local `mongod` on port `27017` or a MongoDB Atlas connection string
-- **Google Chrome (Optional, for Playwright suites):** Required if running `npm run test:browser` or `npm run demo:live`
+- **Node.js** (`v18.17+` or `v20+` LTS recommended; verified in this workspace on `v24.18.0`)
+- **npm** (`v9+` recommended; verified on `11.16.0`)
+- **MongoDB** (optional for catalog-only offline mode; required for user accounts, cloud sync, and database persistence tests)
+- **Chromium / Microsoft Edge / Google Chrome** (optional; used by Playwright browser QA and interactive demo scripts)
 
-### Installation & Environment Setup
-
+### Steps
 1. Install dependencies:
    ```bash
    npm install
    ```
-
 2. Create `.env` from `.env.example`:
    ```bash
    cp .env.example .env
    ```
+3. Configure environment variables in `.env` (never commit real secrets):
 
-3. Configure `.env` using placeholder/generated values (never commit real secrets):
-   ```env
-   PORT=3000
-   NODE_ENV=development
-   MONGODB_URI=mongodb://127.0.0.1:27017/safeshelf
-   JWT_SECRET=<generate-a-random-32+-character-secret>
-   JWT_EXPIRES_IN=7d
-   TRUST_PROXY=false
-   EXTERNAL_PRODUCTS_ENABLED=true
-   EXTERNAL_PRODUCTS_URL=https://dummyjson.com/products?limit=100
-   ```
+| Variable | Default in `.env.example` | Purpose |
+| :--- | :--- | :--- |
+| `PORT` | `3000` | HTTP port Express listens on |
+| `NODE_ENV` | `development` | Set to `production` to enforce strict `JWT_SECRET` startup check and `upgradeInsecureRequests` CSP |
+| `MONGODB_URI` | `mongodb://127.0.0.1:27017/safeshelf` | MongoDB connection URI (`server.js`, seed scripts, persistence tests) |
+| `JWT_SECRET` | `generate-a-unique-random-secret-at-least-32-characters` | HMAC-SHA256 signing secret (must be >= 32 chars and non-placeholder; required in `production`) |
+| `JWT_EXPIRES_IN` | `7d` | JWT expiration window passed to `jsonwebtoken` |
+| `TRUST_PROXY` | `false` | Enables Express `trust proxy` (`1`) when set to `'true'` |
+| `EXTERNAL_PRODUCTS_ENABLED` | `true` | Set `'false'` to disable outbound DummyJSON enrichment |
+| `EXTERNAL_PRODUCTS_URL` | `https://dummyjson.com/products?limit=100` | Optional external catalog feed URL |
 
-   To generate a 256-bit random `JWT_SECRET`:
+   Generate a random 32-byte hex `JWT_SECRET`:
    ```bash
    node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"
    ```
 
----
-
-## 7. Running the Application
-
-### Option A: Local-First / Offline Mode (No MongoDB Needed)
-```bash
-npm start
-```
-Open `http://localhost:3000`. If MongoDB is offline, SafeShelf serves the bundled 112-product catalog from `data/products.json` and stores pantry updates in browser `localStorage` (`☁️ Offline` status badge).
-
-### Option B: Connected MongoDB Mode
-1. Ensure MongoDB is running at `MONGODB_URI`.
-2. Seed the 112-product catalog (idempotent):
+4. *(Optional, requires MongoDB)* Seed catalog records and the demo household (`demo@safeshelf.com` / `password`):
    ```bash
    npm run import:products
-   ```
-3. Optional: Seed the demo account (`demo@safeshelf.com` / `password`):
-   ```bash
    npm run seed:demo
-   ```
-4. Start the server (or use `npm run dev` with `nodemon` during development):
-   ```bash
-   npm start
    ```
 
 ---
 
-## 8. Testing & Verification
+## 6. Running and Building
 
-### Standard Verification Suite
-```bash
-npm test
-```
-Runs five sequential checks:
-1. `npm run check` — Syntax verification (`node --check`) across all server, client, and test scripts.
-2. `npm run test:concurrency` — OCC conflict detection (`409`), E11000 race-condition handling, and logout state cleanup.
-3. `npm run test:resilience` — Database offline fallback behavior, HTTP `503` handling on auth/sync, and reconnection recovery.
-4. `npm run test:non-db` — Helmet headers, DummyJSON cache, Multer CSV limits/validation (`413` over 500 rows), magic-byte image checks, JSON backup schema validation, and form validators.
-5. `npm run test:persistence` — Live MongoDB `Product` CRUD, multi-tenant isolation, and 112-product baseline dataset preservation.
-
-### Live Integration & Browser Suites (Require Running Server + MongoDB)
-- **API & Security Integration Suite:**
+### Exact Commands (`package.json`)
+- **Development (two terminals):**
+  1. Start the Express API server (with `nodemon` auto-reload):
+     ```bash
+     npm run dev:server
+     ```
+  2. Start the Vite dev server on `http://localhost:5173` (proxies `/api`, `/uploads`, `/dataset_assets` to `http://localhost:3000`):
+     ```bash
+     npm run dev
+     ```
+- **Production Build:**
   ```bash
-  npm run test:api
+  npm run build
   ```
-- **Playwright End-to-End Browser Suite** (expects seeded demo user via `npm run seed:demo`):
+  Compiles `src/` and CSS into `dist/` and copies the required classic `js/` scripts into `dist/js/`.
+- **Production Server (`http://localhost:3000`):**
+  ```bash
+  npm start
+  ```
+  Express automatically serves `dist/` when `dist/index.html` is present (falling back to the repository root if `dist/` has not been built).
+- **Vite Preview (`http://localhost:4173`):**
+  ```bash
+  npm run preview
+  ```
+  Previews the `dist/` bundle with the same proxy rules to Express `:3000` (requires backend running on `:3000`).
+
+---
+
+## 7. Testing
+
+SafeShelf separates Node-based checks/API suites from browser E2E automation.
+
+### Node Verification Suites
+- **`npm test`** executes five sequential steps:
+  1. **`npm run check`** — `node --check` syntax validation across `server.js`, `server/**`, `js/**`, and `scripts/**` (note: JSX files under `src/` are compiled by `npm run build` rather than `node --check`).
+  2. **`npm run test:concurrency`** (`scripts/test-batch2-concurrency.js`) — In-memory Express + `MockUserData` OCC version checks (`409 Conflict`, `400`, `E11000` race) and `StorageModule`/`AuthModule` logout checks in Node `vm`.
+  3. **`npm run test:resilience`** (`scripts/test-db-resilience.js`) — Simulates MongoDB offline fallback (`503` on auth/user-data, `200` on local catalog/categories) and reconnection.
+  4. **`npm run test:non-db`** (`scripts/test-non-db-features.js`) — Tests Helmet headers, offline catalog/cache, Multer CSV parsing/errors/`413` row cap, magic-byte image validation, backup schema checks, and form validators without requiring MongoDB.
+  5. **`npm run test:persistence`** (`scripts/test-product-persistence.js`) — Runs live `Product` CRUD, `GET /api/products/:id` access control (public dataset vs authenticated owner vs cross-user isolation), and dataset preservation against MongoDB.
+- **`npm run test:api`** (`scripts/qa-api-security-tests.js`) — Runs API/security checks against a running Express server on `:3000` + MongoDB (health, Helmet, auth validation/409/401, profile updates, OCC 409, `user-data` & `products/:id` multi-tenant isolation, Multer image/CSV rejection & uploads, forged/non-ObjectId JWT rejection).
+
+### Playwright Browser QA & Demo Scripts
+*(Expect a running Express + MongoDB instance on `:3000` with the seeded demo user via `npm run seed:demo`; supports `HEADLESS=true`, `CHROME_PATH`, and `ARTIFACT_SCREENSHOTS_DIR` env vars)*
+- **Browser QA Suite:**
   ```bash
   HEADLESS=true npm run test:browser
   ```
-- **Interactive Browser Demo:**
+  Executes `scripts/qa-browser-tests.js` end-to-end across auth, dashboard, all views, inventory CRUD, Multer photo upload, catalog picker, shopping list, CSV import, settings update, reload persistence, mobile `390px` viewport, delete confirmation, and logout. Generates screenshots in `screenshots/` and results in `scripts/qa-browser-results.json` (both gitignored).
+- **Interactive Chrome Demo:**
   ```bash
   npm run demo:live
   ```
+  Runs `scripts/live-demo.js` in visible Chrome for walkthrough demonstrations.
 
 ---
 
-## 9. Security & Viva Quick Reference
+## 8. Security and Data Handling
 
-- **XSS Prevention:** All dynamic non-React templates and untrusted strings pass through `escapeHTML()` (`js/config.js`), backed by Helmet Content Security Policy headers in `server.js`.
-- **Password Storage:** Passwords are never stored in plaintext; `User.js` uses `bcryptjs` with `12` salt rounds.
-- **Image Upload Spoofing Defense:** `server/routes/uploads.js` inspects raw file **magic bytes** (`FF D8 FF` for JPEG, `89 50 4E 47` for PNG, `RIFF`...`WEBP` for WebP) and enforces a 5 MB limit instead of trusting file extensions.
-- **CSV Injection & Memory Bounds:** `server/routes/shoppingImport.js` parses buffered CSVs up to 500 rows (`413` above limit), strips UTF-8 BOM, rejects control characters, and prevents unclosed-quote malformed payloads.
-- **Concurrent Multi-Device Edits:** `server/routes/userData.js` prevents lost updates via integer `version` checking (Optimistic Concurrency Control).
+- **Password Hashing & Auth:** Passwords are hashed with `bcryptjs` (`12` rounds in `server/routes/auth.js`). Protected routes verify `HS256` JWTs (`jsonwebtoken`) and ensure `decoded.sub` is a valid MongoDB `ObjectId` (`server/middleware/auth.js`).
+- **Route Access Control:** `GET /api/products/:id` allows public lookups only for `source !== 'user'` catalog/dataset items; user-created records require JWT authentication and strict `userId: req.user.sub` ownership (`server/routes/products.js`), matching `PUT` and `DELETE` scoping.
+- **Rate Limiting & Headers:** Express applies `express-rate-limit` (`300` req / 15 min on `/api`; `30` req / 15 min on `/api/auth`), disables `x-powered-by`, enforces `1mb` strict JSON parsing, and sets `helmet` security headers (`crossOriginResourcePolicy: 'same-site'`, CSP directives).
+- **Upload & CSV Bounds:** Image uploads (`POST /api/uploads/image`) require JWT auth, buffer in memory up to `5 MB`, inspect raw magic bytes (`PNG`, `JPEG`, `WebP`), and write randomized UUID filenames (`0o640`) with `nosniff` static serving. CSV imports (`POST /api/shopping-import/preview`) buffer up to `1 MB`, enforce `.csv` extensions/MIME types, strip BOM, cap at `500` data rows (`413`), and reject control characters.
+- **Client XSS & Storage:** Dynamic HTML templates and image URLs in classic scripts are filtered via `escapeHTML()` and `safeImageURL()` (`js/config.js`). Offline-first data persists in `localStorage` and syncs to `/api/user-data` via integer OCC versioning (`version`).
+
+**Security & Data Caveats:**
+- JWT tokens are stored client-side in `localStorage` (`safeshelf_auth_token`) rather than `HttpOnly` cookies so offline/SPA flows can attach Bearer headers directly; this relies on XSS protections (`escapeHTML`, CSP, React auto-escaping) to protect stored tokens.
+- Helmet CSP includes `'unsafe-inline'` in `scriptSrc`, `scriptSrcAttr`, and `styleSrc` (`server.js`) and `index.html` loads `@emailjs/browser@4` from jsDelivr without an SRI `integrity` hash.
+- In-memory rate limiting resets across server restarts and assumes single-instance deployment unless backed by a shared store.
 
 ---
 
-## 10. Known Scope & Notes
+## 9. Project Structure
 
-- **Uploaded Image Lifecycle:** User-uploaded images are stored with UUID filenames inside `uploads/`. Automated garbage collection of orphaned upload files upon item deletion is left as a future enhancement.
-- **External Grocery Delivery:** Direct checkout integrations with external quick-commerce providers are outside the V1 scope.
-- **Email Alerts:** Low-stock email alerts use client-side EmailJS identifiers configured in `js/config.js` and require internet access when enabled.
+```text
+SafeShelf-main/
+├── css/
+│   └── styles.css                 # Core editorial CSS theme, responsive rules & @media print
+├── data/
+│   ├── products.json              # Master 112-product local catalog dataset
+│   ├── category-summary.json      # Category count summary export
+│   └── products-by-category/      # Per-category JSON exports
+├── dataset_assets/                # 112 bundled product images
+├── dist/                          # Generated Vite production build (served by Express when built)
+├── js/
+│   ├── config.js, auth.js, inventory.js, dataset-catalog.js, features.js, dashboard.js
+│   └── vendor/                    # Self-hosted React 18.3.1 & ReactDOM 18.3.1 UMD scripts
+├── scripts/                       # Seeders, API/concurrency/resilience/persistence tests & Playwright QA
+├── server/
+│   ├── middleware/                # JWT authentication middleware (auth.js)
+│   ├── models/                    # Mongoose schemas: User, Product, UserData
+│   └── routes/                    # Express routers: auth, products, userData, uploads, shoppingImport
+├── src/
+│   ├── main.js                    # Vite module entry point
+│   ├── components/                # Active JSX components (App.jsx, views/, modals/, ui/)
+│   ├── context/                   # AppContext & useAppContext()
+│   ├── routes/                    # routeMap.js & ProtectedRoute.jsx
+│   ├── services/                  # Centralized Axios instance & interceptors (api.js)
+│   ├── shims/                     # React / ReactDOM shims pointing to window globals
+│   └── styles/                    # Tailwind CSS v4 pilot entry (tailwind.css)
+├── uploads/                       # Runtime user-uploaded images (.gitkeep tracked)
+├── .env.example                   # Environment template
+├── index.html                     # Root HTML shell mounting #root
+├── package.json                   # Dependencies and npm scripts
+├── server.js                      # Express server, middleware, static hosting & SPA fallback
+└── vite.config.js                 # Vite config, React aliases, @tailwindcss/vite & dev proxy
+```
+
+---
+
+## 10. Known Limitations
+
+- **Hybrid Frontend & Legacy Files:** Core persistence, backup, and inventory REST calls (`StorageModule`) remain in global `js/*.js` scripts alongside the modern Vite/JSX layer in `src/`.
+- **Scoped Axios Migration:** Axios (`src/services/api.js`) handles React JSON auth/profile/catalog requests (`login`, `register`, `profile`, modal catalog search), whereas `StorageModule` (`js/auth.js`), `js/dataset-catalog.js`, and multipart `FormData` uploads (`Modals.jsx`, `ViewsSecondary.jsx`) continue using `fetch()`.
+- **Selective Tailwind CSS Pilot:** Tailwind CSS v4 (`src/styles/tailwind.css`) is intentionally scoped with the `tw:` prefix and Preflight disabled, and is currently applied only to three pilot components (`SubpageHeader`, `CatalogPreviewModal`, and `ConfirmDialog`) while the rest of the UI uses `css/styles.css`.
+- **Placeholder EmailJS Integration:** `EMAIL_CONFIG` in [js/config.js](js/config.js) contains `YOUR_SERVICE_ID` / `YOUR_TEMPLATE_ID` / `YOUR_PUBLIC_KEY` placeholders; the UI notifies users that configuration is required unless real credentials are supplied.
+- **Client-Only Alert Preferences & Upload Cleanup:** `notificationsEnabled` and `reminderDays` are stored in client `localStorage` rather than MongoDB `User` documents, so they reset to defaults (`true`, `7` days) on fresh sign-in. Deleted inventory items do not automatically remove image files from `uploads/`.

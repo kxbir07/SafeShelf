@@ -23,7 +23,7 @@ async function runBrowserQA() {
   if (artifactScreenshotsDir) {
     try {
       if (!fs.existsSync(artifactScreenshotsDir)) fs.mkdirSync(artifactScreenshotsDir, { recursive: true });
-    } catch (_) {}
+    } catch (_) { }
   }
 
   async function takeScreenshot(page, filename, label) {
@@ -32,7 +32,7 @@ async function runBrowserQA() {
     if (artifactScreenshotsDir) {
       try {
         fs.copyFileSync(localPath, path.join(artifactScreenshotsDir, filename));
-      } catch (_) {}
+      } catch (_) { }
     }
     console.log(`  📸 Captured screenshot: ${filename} (${label})`);
   }
@@ -169,7 +169,7 @@ async function runBrowserQA() {
     // 9. Notifications View
     console.log('\n▶ Test 9: Testing Notifications Center...');
     await page.click('#notifBtn');
-    await page.click('#notifDropdown a[href="#notifications"]');
+    await page.click('#notifDropdown a[href="/notifications"]');
     await page.waitForSelector('#notificationsView');
     await page.waitForTimeout(300);
     await takeScreenshot(page, '07_notifications_view.png', 'Notification Center');
@@ -215,7 +215,7 @@ async function runBrowserQA() {
     await page.setInputFiles('#productImage', testPhotoPath);
     await page.waitForSelector('#productImagePreview');
     const uploadedUrl = await page.inputValue('#productImageUrl');
-    try { fs.unlinkSync(testPhotoPath); } catch (_) {}
+    try { fs.unlinkSync(testPhotoPath); } catch (_) { }
 
     await page.fill('#productQuantity', '5 kg');
     await page.fill('#productDesc', 'QA test product with Multer upload');
@@ -308,7 +308,7 @@ async function runBrowserQA() {
     await takeScreenshot(page, '11b_csv_preview.png', 'Shopping CSV Preview Card');
     await page.click('button:has-text("Confirm import")');
     await page.waitForTimeout(700);
-    try { fs.unlinkSync(testCsvPath); } catch (_) {}
+    try { fs.unlinkSync(testCsvPath); } catch (_) { }
 
     const updatedShoppingText = await page.textContent('#shoppingTableBody');
     testResults.push({

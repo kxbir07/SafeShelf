@@ -21,6 +21,7 @@ require('dotenv').config();
 // Import core web framework and utilities
 const express = require('express');
 const mongoose = require('mongoose');
+const fs = require('fs');
 const path = require('path');
 const helmet = require('helmet');
 const rateLimit = require('express-rate-limit');
@@ -137,6 +138,14 @@ app.use('/uploads', express.static(path.join(__dirname, 'uploads'), {
   setHeaders(res) { res.setHeader('X-Content-Type-Options', 'nosniff'); }
 }));
 
+// Serve bundled dataset assets safely without exposing repository source files
+app.use('/dataset_assets', express.static(path.join(__dirname, 'dataset_assets'), {
+  fallthrough: false,
+  dotfiles: 'deny',
+  index: false,
+  setHeaders(res) { res.setHeader('X-Content-Type-Options', 'nosniff'); }
+}));
+
 // Health check endpoint: reports whether the server, database, and auth are ready
 app.get('/api/health', (req, res) => res.json({
   status: 'ok',
@@ -145,8 +154,11 @@ app.get('/api/health', (req, res) => res.json({
   authentication: app.locals.jwtReady ? 'configured' : 'not-configured'
 }));
 
-// Serve the frontend single-page application (index.html, css/, js/, dataset_assets/)
-app.use(express.static(__dirname, {
+// Serve the Vite production build (`dist/`) when built, falling back to repo root
+const distDir = path.join(__dirname, 'dist');
+const frontendStaticDir = fs.existsSync(path.join(distDir, 'index.html')) ? distDir : __dirname;
+
+app.use(express.static(frontendStaticDir, {
   index: 'index.html',
   dotfiles: 'ignore',
   setHeaders(res, filePath) {
@@ -154,6 +166,23 @@ app.use(express.static(__dirname, {
     if (path.extname(filePath) === '.html') res.setHeader('Cache-Control', 'no-cache');
   }
 }));
+
+// Keep unknown API endpoints returning JSON 404 rather than HTML SPA fallback
+app.use('/api', (req, res) => {
+  res.status(404).json({ error: 'API endpoint not found.' });
+});
+
+// SPA history fallback for client-side React Router routes
+app.get('*', (req, res, next) => {
+  if (req.path.startsWith('/uploads/') || req.path.startsWith('/dataset_assets/')) {
+    return next();
+  }
+  if (path.extname(req.path)) {
+    return res.status(404).end();
+  }
+  res.setHeader('Cache-Control', 'no-cache');
+  res.sendFile(path.join(frontendStaticDir, 'index.html'));
+});
 
 // ----------------------------------------------------------------------------
 // Global Error Handling Middleware

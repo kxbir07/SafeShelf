@@ -365,29 +365,67 @@ router.post('/', auth, handleCreateProduct);
 // ----------------------------------------------------------------------------
 // 5. GET /api/products/:id
 // ----------------------------------------------------------------------------
-// Retrieves single product by its MongoDB _id, customId, or dataset ID.
-// Checks MongoDB first; if not found or DB is offline, checks local JSON catalog.
+// Retrieves a single product by its MongoDB _id, customId, or dataset ID.
+// Public catalog/dataset records ('dataset', 'api') remain readable without auth.
+// User-owned pantry records ('user') require JWT auth and strict owner match.
 router.get('/:id', async (req, res, next) => {
   try {
-    const id = req.params.id;
-    let doc = null;
+    const id = String(req.params.id || '').trim();
+    const isObjectId = mongoose.Types.ObjectId.isValid(id);
+    const datasetIdRaw = id.startsWith('dataset_') ? id.slice(8) : id;
+    const parsedDatasetId = /^\d+$/.test(datasetIdRaw) ? Number(datasetIdRaw) : null;
 
+    let publicDoc = null;
     if (req.app.locals.mongoReady) {
-      if (mongoose.Types.ObjectId.isValid(id)) {
-        doc = await Product.findById(id).lean();
-      }
-      if (!doc) {
-        doc = await Product.findOne({ $or: [{ customId: id }, { datasetId: Number(id) || -1 }] }).lean();
+      const publicClauses = [];
+      if (isObjectId) publicClauses.push({ _id: id });
+      if (parsedDatasetId !== null) publicClauses.push({ datasetId: parsedDatasetId });
+      if (publicClauses.length > 0) {
+        publicDoc = await Product.findOne({
+          source: { $ne: 'user' },
+          $or: publicClauses
+        }).lean();
       }
     }
 
-    if (!doc) {
+    if (!publicDoc) {
       const match = localProducts.find(p => String(p.id) === id || `dataset_${p.id}` === id);
-      if (match) doc = { ...match, id: `dataset_${match.id}`, source: 'dataset' };
+      if (match) publicDoc = { ...match, id: `dataset_${match.id}`, source: 'dataset' };
     }
 
-    if (!doc) return res.status(404).json({ error: 'Product not found.' });
-    res.json({ product: doc.source === 'user' ? formatInventoryProduct(doc) : doc });
+    if (publicDoc) {
+      return res.json({ product: publicDoc });
+    }
+
+    // Non-catalog lookups require authentication and strict owner scoping
+    return auth(req, res, async () => {
+      try {
+        if (!req.app.locals.mongoReady) {
+          return res.status(503).json({
+            error: 'MongoDB is unavailable. Inventory products could not be retrieved from the database.'
+          });
+        }
+
+        const userDoc = await Product.findOne({
+          userId: req.user.sub,
+          source: 'user',
+          $or: [
+            ...(isObjectId ? [{ _id: id }] : []),
+            { customId: id }
+          ]
+        }).lean();
+
+        if (!userDoc) {
+          return res.status(404).json({ error: 'Product not found or unauthorized.' });
+        }
+
+        return res.set('Cache-Control', 'no-store').json({
+          product: formatInventoryProduct(userDoc)
+        });
+      } catch (innerErr) {
+        return next(innerErr);
+      }
+    });
   } catch (e) { next(e); }
 });
 
