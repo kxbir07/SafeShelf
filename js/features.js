@@ -467,29 +467,50 @@
       };
     },
 
+    getProductIds(product) {
+      const ids = [];
+      if (!product) return ids;
+      if (product.id) ids.push(String(product.id));
+      if (product._id) ids.push(String(product._id));
+      if (product.customId) ids.push(String(product.customId));
+      return [...new Set(ids)];
+    },
+
     // Goes through the inventory and works out which auto items should
     // exist (added, updated, or removed) based on current stock levels.
     // Manual items are never touched here - only auto-generated ones.
     updateAutoItemsFromInventory(productsList, autoItems, manualItems, suppressedIds = []) {
-      const suppressed = new Set(suppressedIds);
+      const suppressed = new Set((suppressedIds || []).map(id => String(id)));
       for (let i = 0; i < productsList.length; i++) {
         const product = productsList[i];
         const isOut = StorageModule.isOutOfStock(product.quantity);
         const isLow = StorageModule.isLowStock(product.quantity, this.LOW_STOCK_THRESHOLD);
 
-        const prodId = product.id || product._id;
-        const existingAutoIndex = autoItems.findIndex(item => item.productId === prodId || (product._id && String(item.productId) === String(product._id)) || (product.id && item.productId === product.id));
-        const alreadyOnManualList = manualItems.some(item => item.productId === prodId || (product._id && String(item.productId) === String(product._id)) || (product.id && item.productId === product.id));
+        const prodIds = this.getProductIds(product);
+        const primaryId = String(product.id || product._id || product.customId || '');
+        const matchesProduct = item => {
+          if (!item) return false;
+          const itemProdId = item.productId ? String(item.productId) : '';
+          const itemId = item.id ? String(item.id) : '';
+          return (itemProdId && prodIds.includes(itemProdId)) || (itemId && prodIds.includes(itemId));
+        };
+
+        const existingAutoIndex = autoItems.findIndex(matchesProduct);
+        const alreadyOnManualList = manualItems.some(matchesProduct);
 
         if (!isOut && !isLow) {
-          if (product.id) suppressed.delete(product.id);
-          if (product._id) suppressed.delete(String(product._id));
+          prodIds.forEach(pid => suppressed.delete(pid));
           if (existingAutoIndex !== -1) autoItems.splice(existingAutoIndex, 1);
           continue;
         }
 
         if (isOut || isLow) {
-          if (suppressed.has(product.id) || (product._id && suppressed.has(String(product._id)))) {
+          const isSuppressed = prodIds.some(pid => suppressed.has(pid));
+          if (isSuppressed) {
+            if (primaryId) {
+              prodIds.forEach(pid => suppressed.delete(pid));
+              suppressed.add(primaryId);
+            }
             if (existingAutoIndex !== -1) autoItems.splice(existingAutoIndex, 1);
             continue;
           }
@@ -497,7 +518,10 @@
 
           if (existingAutoIndex !== -1) {
             // Already on the auto list: refresh its details, image, and reason,
-            // keeping its purchased state as it was.
+            // keeping its purchased state as it was and normalizing productId.
+            if (primaryId) {
+              autoItems[existingAutoIndex].productId = primaryId;
+            }
             autoItems[existingAutoIndex].name = product.name;
             autoItems[existingAutoIndex].category = product.category;
             autoItems[existingAutoIndex].quantity = product.quantity;
@@ -558,20 +582,22 @@
      *   5. Merges manual and auto items, saves to localStorage, and updates cloud sync.
      *
      * @param {Array<Object>} productsList - Active pantry inventory provisions.
+     * @returns {Promise<Object>} Cloud synchronization status object.
      */
-    syncShoppingList(productsList) {
-      if (!AuthModule.currentUser) return;
+    async syncShoppingList(productsList) {
+      if (!AuthModule.currentUser) return { ok: true, status: 'local', reason: 'Unauthenticated' };
       const currentItems = this.getShoppingList();
 
-      // Separate existing manual and auto items
-      const manualItems = currentItems.filter(item => item.source === 'manual');
-      let autoItems = currentItems.filter(item => item.source === 'auto');
+      // Separate existing manual (any non-auto valid entry) and auto items
+      const manualItems = currentItems
+        .filter(item => item && item.source !== 'auto')
+        .map(item => (item.source ? item : { ...item, source: 'manual', reason: item.reason || 'manual' }));
+      let autoItems = currentItems.filter(item => item && item.source === 'auto');
 
-      // Set of product IDs currently in user's inventory
+      // Set of product IDs (id, _id, customId) currently in user's inventory
       const inventoryProductIds = new Set();
       (productsList || []).forEach(p => {
-        if (p.id) inventoryProductIds.add(String(p.id));
-        if (p._id) inventoryProductIds.add(String(p._id));
+        this.getProductIds(p).forEach(pid => inventoryProductIds.add(pid));
       });
 
       // Remove auto-generated items whose inventory products were deleted
@@ -580,14 +606,20 @@
         return inventoryProductIds.has(String(item.productId)) || (item.id && inventoryProductIds.has(String(item.id)));
       });
 
-      // Backfill missing image URLs on existing items from current inventory products
+      // Backfill missing image URLs and normalize productId on existing items from current inventory products
       [...manualItems, ...autoItems].forEach(item => {
         const targetId = item.productId || item.id;
-        const invProd = (productsList || []).find(p => p && (
-          (targetId && (p.id === targetId || p._id === targetId || String(p._id) === String(targetId) || String(p.id) === String(targetId))) ||
-          (p.name && item.name && p.name.toLowerCase().trim() === item.name.toLowerCase().trim())
-        ));
+        const invProd = (productsList || []).find(p => {
+          if (!p) return false;
+          const pIds = this.getProductIds(p);
+          return (targetId && pIds.includes(String(targetId))) ||
+            (p.name && item.name && p.name.toLowerCase().trim() === item.name.toLowerCase().trim());
+        });
         if (invProd) {
+          const primaryId = String(invProd.id || invProd._id || '');
+          if (primaryId && item.productId && this.getProductIds(invProd).includes(String(item.productId))) {
+            item.productId = primaryId;
+          }
           const invImg = (invProd.imageUrl || invProd.image || '').trim();
           if (invImg && (!item.imageUrl || !item.image)) {
             item.imageUrl = invImg;
@@ -606,8 +638,9 @@
       // Merge manual and auto items with strict duplicate prevention
       const merged = this.mergeShoppingItems(manualItems, autoItems);
 
-      this.saveShoppingList(merged);
+      const syncRes = await this.saveShoppingList(merged);
       this.renderShoppingList();
+      return syncRes;
     },
 
     // Manually adds a product or custom item to shopping list

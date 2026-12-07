@@ -59,14 +59,26 @@
         const proceedRestore = async () => {
           const uid = user.id;
           const importedProducts = data.inventory.map(item => ({ ...item, userId: uid }));
-          await StorageModule.saveProducts(importedProducts);
-          const syncRes = await StorageModule.saveShoppingList(uid, data.shoppingList);
+          const restoreRes = await StorageModule.replaceInventoryProducts(importedProducts, data.shoppingList);
+          if (!restoreRes || !restoreRes.ok) {
+            showNotification((restoreRes && restoreRes.error) || 'Backup restore failed on server.', 'error');
+            return;
+          }
           const writeUserMap = (key, value) => {
             let map = {}; try { map = JSON.parse(localStorage.getItem(key) || '{}'); } catch (_) {}
             map[uid] = value; localStorage.setItem(key, JSON.stringify(map));
           };
           writeUserMap('safeshelf_shopping_suppressed', Array.isArray(data.shoppingSuppressed) ? data.shoppingSuppressed : []);
           writeUserMap('safeshelf_dismissed_notifications', Array.isArray(data.dismissedNotifications) ? data.dismissedNotifications : []);
+          products = StorageModule.loadProducts();
+          let syncRes = { ok: true };
+          if (typeof ShoppingListModule !== 'undefined' && ShoppingListModule.syncShoppingList) {
+            syncRes = await ShoppingListModule.syncShoppingList(products);
+          }
+          if (!syncRes || !syncRes.ok) {
+            showNotification((syncRes && (syncRes.error || syncRes.reason)) || 'Shopping list synchronization failed after restore.', 'error');
+            return;
+          }
           if (data.household) {
             user.notificationsEnabled = data.household.notificationsEnabled !== false;
             user.reminderDays = [3,7,14,30].includes(Number(data.household.reminderDays)) ? Number(data.household.reminderDays) : 7;
@@ -75,16 +87,8 @@
             const users = AuthModule.getUsers(); const index = users.findIndex(entry => entry.id === uid);
             if (index >= 0) { users[index].notificationsEnabled = user.notificationsEnabled; users[index].reminderDays = user.reminderDays; localStorage.setItem(AuthModule.USERS_KEY, JSON.stringify(users)); }
           }
-          products = StorageModule.loadProducts();
-          if (typeof ShoppingListModule !== 'undefined' && ShoppingListModule.syncShoppingList) ShoppingListModule.syncShoppingList(products);
           if (typeof DashboardModule !== 'undefined') { DashboardModule.updateDashboardMetrics(products); DashboardModule.renderWarrantyTracker(products); DashboardModule.renderFullNotifications(products); DashboardModule.updateNotifications(products); }
-          if (syncRes && syncRes.ok) {
-            showNotification('Backup restored and synced to cloud.', 'success');
-          } else if (syncRes && (syncRes.status === 'offline' || syncRes.status === 503)) {
-            showNotification('Backup restored locally (cloud sync offline).', 'info');
-          } else {
-            showNotification('Backup restored locally on this device.', 'info');
-          }
+          showNotification('Backup restored and synced to cloud.', 'success');
         };
 
         const confirmMsg = `Restore ${data.inventory.length} inventory item(s) and ${data.shoppingList.length} shopping-list item(s)? This replaces the current household inventory and shopping list.`;
@@ -1159,20 +1163,18 @@
             'Clear Inventory?',
             'This will permanently remove all products from your shelf. This cannot be undone.',
             async () => {
-              const syncRes = await StorageModule.saveProducts([]);
+              const clearRes = await StorageModule.clearAllHouseholdData();
+              if (!clearRes || !clearRes.ok) {
+                showNotification((clearRes && clearRes.error) || 'Could not clear inventory from database.', 'error');
+                return;
+              }
               products = StorageModule.loadProducts();
               InventoryModule.renderProductTable(products);
               DashboardModule.updateDashboardMetrics(products);
               if (typeof ShoppingListModule !== 'undefined') {
                 ShoppingListModule.syncShoppingList(products);
               }
-              if (syncRes && syncRes.ok) {
-                showNotification('Inventory wiped clean and synced to cloud.', 'success');
-              } else if (syncRes && syncRes.status === 503) {
-                showNotification('Inventory wiped clean locally (cloud sync offline).', 'info');
-              } else {
-                showNotification('Inventory wiped clean locally on this device.', 'info');
-              }
+              showNotification('Inventory wiped clean and synced to cloud.', 'success');
             },
             'Clear Inventory'
           );

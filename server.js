@@ -154,18 +154,31 @@ app.get('/api/health', (req, res) => res.json({
   authentication: app.locals.jwtReady ? 'configured' : 'not-configured'
 }));
 
-// Serve the Vite production build (`dist/`) when built, falling back to repo root
+// Serve the Vite production build (`dist/`) only — never fall back to repo root
 const distDir = path.join(__dirname, 'dist');
-const frontendStaticDir = fs.existsSync(path.join(distDir, 'index.html')) ? distDir : __dirname;
-
-app.use(express.static(frontendStaticDir, {
+const distIndexPath = path.join(distDir, 'index.html');
+const distStaticMiddleware = express.static(distDir, {
   index: 'index.html',
   dotfiles: 'ignore',
   setHeaders(res, filePath) {
     // HTML files should not be aggressively cached so updates appear immediately
     if (path.extname(filePath) === '.html') res.setHeader('Cache-Control', 'no-cache');
   }
-}));
+});
+
+app.use((req, res, next) => {
+  if (
+    req.path.startsWith('/api') ||
+    req.path.startsWith('/uploads/') ||
+    req.path.startsWith('/dataset_assets/')
+  ) {
+    return next();
+  }
+  if (!fs.existsSync(distIndexPath)) {
+    return next();
+  }
+  return distStaticMiddleware(req, res, next);
+});
 
 // Keep unknown API endpoints returning JSON 404 rather than HTML SPA fallback
 app.use('/api', (req, res) => {
@@ -177,11 +190,16 @@ app.get('*', (req, res, next) => {
   if (req.path.startsWith('/uploads/') || req.path.startsWith('/dataset_assets/')) {
     return next();
   }
-  if (path.extname(req.path)) {
+  if (path.extname(req.path) || path.basename(req.path).startsWith('.')) {
     return res.status(404).end();
   }
+  if (!fs.existsSync(distIndexPath)) {
+    return res.status(503).json({
+      error: 'Production frontend build is unavailable. Run "npm run build" or use the Vite dev server.'
+    });
+  }
   res.setHeader('Cache-Control', 'no-cache');
-  res.sendFile(path.join(frontendStaticDir, 'index.html'));
+  return res.sendFile(distIndexPath);
 });
 
 // ----------------------------------------------------------------------------

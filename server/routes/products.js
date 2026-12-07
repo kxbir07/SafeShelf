@@ -362,6 +362,413 @@ async function handleCreateProduct(req, res, next) {
 router.post('/inventory', auth, handleCreateProduct);
 router.post('/', auth, handleCreateProduct);
 
+/**
+ * Checks whether the connected MongoDB deployment supports multi-document
+ * transactions (replica set or mongos). Standalone instances do not.
+ */
+async function supportsMongoTransactions() {
+  try {
+    const admin = mongoose.connection && mongoose.connection.db && mongoose.connection.db.admin();
+    if (!admin) return false;
+    const hello = await admin.command({ hello: 1 });
+    return Boolean(hello && (hello.setName || hello.msg === 'isdbgrid'));
+  } catch (_) {
+    return false;
+  }
+}
+
+const userMutationQueues = new Map();
+
+function enqueueUserMutation(userId, task) {
+  const key = String(userId);
+  const prev = userMutationQueues.get(key) || Promise.resolve();
+  const next = prev.then(task);
+  const tail = next.catch(() => {}).finally(() => {
+    if (userMutationQueues.get(key) === tail) {
+      userMutationQueues.delete(key);
+    }
+  });
+  userMutationQueues.set(key, tail);
+  return next;
+}
+
+/**
+ * Runs a multi-collection (Product + UserData) mutation for one user.
+ * Uses a MongoDB transaction when supported; otherwise serializes mutations
+ * per user, snapshots both collections beforehand, and performs a compensating
+ * rollback if any step fails.
+ */
+async function runWithProductAndUserDataSafety(userId, fn) {
+  if (await supportsMongoTransactions()) {
+    const session = await mongoose.startSession();
+    try {
+      let outcome;
+      await session.withTransaction(async () => {
+        outcome = await fn(session);
+      });
+      return outcome;
+    } finally {
+      await session.endSession();
+    }
+  }
+
+  return enqueueUserMutation(userId, async () => {
+    const prevProducts = await Product.find({ userId, source: 'user' }).lean();
+    const prevUserData = await UserData.findOne({ userId }).lean();
+
+    try {
+      return await fn(null);
+    } catch (err) {
+      try {
+        await Product.deleteMany({ userId, source: 'user' });
+        if (prevProducts.length > 0) {
+          await Product.insertMany(prevProducts, { ordered: true });
+        }
+        if (prevUserData) {
+          await UserData.replaceOne({ userId }, prevUserData, { upsert: true });
+        } else {
+          await UserData.deleteOne({ userId });
+        }
+      } catch (rollbackErr) {
+        console.error('Compensating rollback failed:', rollbackErr.message);
+      }
+      throw err;
+    }
+  });
+}
+
+function makeConflictError(message, currentVersion, existingDoc) {
+  return Object.assign(new Error(message), {
+    status: 409,
+    currentVersion,
+    serverData: existingDoc
+      ? {
+          inventory: existingDoc.inventory || [],
+          shoppingList: existingDoc.shoppingList || [],
+          updatedAt: existingDoc.updatedAt || null
+        }
+      : null
+  });
+}
+
+function buildUserDataVersionUpdate(existingUd, hasVersion, clientVersion, setFields) {
+  const hasStoredVersion = existingUd.version !== undefined && existingUd.version !== null;
+  const filter = {
+    _id: existingUd._id,
+    userId: existingUd.userId,
+    ...(hasVersion ? { $or: [{ version: clientVersion }, { version: { $exists: false } }] } : {})
+  };
+  if (hasStoredVersion) {
+    return {
+      filter,
+      update: { $set: setFields, $inc: { version: 1 } }
+    };
+  }
+  return {
+    filter,
+    update: { $set: { ...setFields, version: 2 } }
+  };
+}
+
+// ----------------------------------------------------------------------------
+// 4b. DELETE /api/products/inventory — Clear all user inventory (& optional shoppingList)
+// ----------------------------------------------------------------------------
+router.delete('/inventory', auth, async (req, res, next) => {
+  try {
+    if (!req.app.locals.mongoReady) {
+      return res.status(503).json({ error: 'MongoDB is unavailable. Household inventory could not be cleared.' });
+    }
+
+    const body = req.body && typeof req.body === 'object' ? req.body : {};
+    const clearShoppingList = Boolean(body.clearShoppingList);
+    const hasVersion = body.version !== undefined && body.version !== null;
+    const clientVersion = hasVersion ? Number(body.version) : null;
+    if (hasVersion && (!Number.isInteger(clientVersion) || clientVersion < 0)) {
+      return res.status(400).json({ error: 'A non-negative integer version is required.' });
+    }
+
+    const result = await runWithProductAndUserDataSafety(req.user.sub, async (session) => {
+      const sessionOpts = session ? { session } : {};
+      const existingUd = await UserData.findOne({ userId: req.user.sub }, null, sessionOpts);
+
+      if (hasVersion) {
+        if (!existingUd && clientVersion !== 0) {
+          throw makeConflictError(
+            'Conflict: Document does not exist on server yet, but client sent a non-zero version.',
+            0,
+            null
+          );
+        }
+        if (existingUd) {
+          const currentVer = Number(existingUd.version) || 1;
+          if (clientVersion !== currentVer) {
+            throw makeConflictError(
+              'Conflict: Your data is out of date. Another session has saved newer changes.',
+              currentVer,
+              existingUd
+            );
+          }
+        }
+      }
+
+      const delRes = await Product.deleteMany({ userId: req.user.sub, source: 'user' }, sessionOpts);
+
+      if (!existingUd) {
+        return {
+          deletedCount: delRes.deletedCount || 0,
+          version: 0,
+          updatedAt: null
+        };
+      }
+
+      const setFields = {
+        inventory: []
+      };
+      if (clearShoppingList) {
+        setFields.shoppingList = [];
+      }
+
+      const { filter, update } = buildUserDataVersionUpdate(existingUd, hasVersion, clientVersion, setFields);
+      const updatedUd = await UserData.findOneAndUpdate(
+        filter,
+        update,
+        { new: true, runValidators: true, ...sessionOpts }
+      );
+
+      if (!updatedUd) {
+        const latest = await UserData.findOne({ userId: req.user.sub }, null, sessionOpts).lean();
+        throw makeConflictError(
+          'Conflict: Another session updated this document concurrently.',
+          latest ? (Number(latest.version) || 1) : 1,
+          latest
+        );
+      }
+
+      return {
+        deletedCount: delRes.deletedCount || 0,
+        version: updatedUd.version,
+        updatedAt: updatedUd.updatedAt
+      };
+    });
+
+    return res.set('Cache-Control', 'no-store').json({
+      success: true,
+      ok: true,
+      deletedCount: result.deletedCount,
+      version: result.version,
+      updatedAt: result.updatedAt
+    });
+  } catch (e) {
+    if (e && e.status === 409) {
+      return res.status(409).json({
+        error: e.message,
+        currentVersion: e.currentVersion,
+        serverData: e.serverData || null
+      });
+    }
+    return next(e);
+  }
+});
+
+// ----------------------------------------------------------------------------
+// 4c. PUT /api/products/inventory — Atomically replace user inventory (Backup Restore)
+// ----------------------------------------------------------------------------
+router.put('/inventory', auth, async (req, res, next) => {
+  try {
+    if (!req.app.locals.mongoReady) {
+      return res.status(503).json({ error: 'MongoDB is unavailable. Backup could not be restored to the database.' });
+    }
+
+    const body = req.body && typeof req.body === 'object' ? req.body : {};
+    const rawProducts = Array.isArray(body.products)
+      ? body.products
+      : (Array.isArray(body.inventory) ? body.inventory : null);
+
+    if (!rawProducts) {
+      return res.status(400).json({ error: 'products must be an array.' });
+    }
+    if (rawProducts.length > 5000) {
+      return res.status(413).json({ error: 'Too many inventory records.' });
+    }
+
+    const hasShoppingList = body.shoppingList !== undefined;
+    const shoppingList = hasShoppingList ? (Array.isArray(body.shoppingList) ? body.shoppingList : null) : null;
+    if (hasShoppingList && !shoppingList) {
+      return res.status(400).json({ error: 'shoppingList must be an array.' });
+    }
+    if (shoppingList && shoppingList.length > 2000) {
+      return res.status(413).json({ error: 'Too many shopping list records.' });
+    }
+
+    const isPlainRecord = value =>
+      value && typeof value === 'object' && !Array.isArray(value) && Object.getPrototypeOf(value) === Object.prototype;
+    if (shoppingList && !shoppingList.every(isPlainRecord)) {
+      return res.status(400).json({ error: 'Each shopping-list entry must be an object.' });
+    }
+
+    const serializedSize = Buffer.byteLength(
+      JSON.stringify({ products: rawProducts, shoppingList: shoppingList || [] }),
+      'utf8'
+    );
+    if (serializedSize > 900 * 1024) {
+      return res.status(413).json({ error: 'Restored data exceeds the 900 KB limit.' });
+    }
+
+    const hasVersion = body.version !== undefined && body.version !== null;
+    const clientVersion = hasVersion ? Number(body.version) : null;
+    if (hasVersion && (!Number.isInteger(clientVersion) || clientVersion < 0)) {
+      return res.status(400).json({ error: 'A non-negative integer version is required.' });
+    }
+
+    const docsToInsert = [];
+    for (let i = 0; i < rawProducts.length; i++) {
+      const item = rawProducts[i];
+      if (!isPlainRecord(item)) {
+        return res.status(400).json({ error: `Inventory item at index ${i} must be an object.` });
+      }
+      const name = String(item.name || '').trim();
+      if (!name || name.length > 100) {
+        return res.status(400).json({ error: `Inventory item at index ${i} requires a name (1-100 characters).` });
+      }
+      const category = String(item.category || '').trim();
+      if (!category) {
+        return res.status(400).json({ error: `Inventory item at index ${i} requires a category.` });
+      }
+      const imageUrl = String(item.imageUrl || item.image || '').trim();
+      const customIdRaw = item.customId !== undefined ? item.customId : item.id;
+      const customId = customIdRaw !== undefined && customIdRaw !== null && String(customIdRaw).trim() !== ''
+        ? String(customIdRaw).trim()
+        : undefined;
+
+      docsToInsert.push({
+        userId: req.user.sub,
+        name,
+        normalizedName: norm(name),
+        category,
+        quantity: item.quantity !== undefined ? String(item.quantity).trim() || '1 unit' : '1 unit',
+        expiryDate: item.expiryDate !== undefined ? String(item.expiryDate).trim() : '',
+        warrantyDate: item.warrantyDate !== undefined ? String(item.warrantyDate).trim() : '',
+        description: item.description !== undefined ? String(item.description).slice(0, 500).trim() : '',
+        imageUrl,
+        image: imageUrl,
+        status: item.status !== undefined ? String(item.status).trim() || 'Safe' : 'Safe',
+        source: 'user',
+        catalogProductId: String(item.catalogProductId || '').trim(),
+        customId
+      });
+    }
+
+    const result = await runWithProductAndUserDataSafety(req.user.sub, async (session) => {
+      const sessionOpts = session ? { session } : {};
+      const existingUd = await UserData.findOne({ userId: req.user.sub }, null, sessionOpts);
+
+      if (hasVersion) {
+        if (!existingUd && clientVersion !== 0) {
+          throw makeConflictError(
+            'Conflict: Document does not exist on server yet, but client sent a non-zero version.',
+            0,
+            null
+          );
+        }
+        if (existingUd) {
+          const currentVer = Number(existingUd.version) || 1;
+          if (clientVersion !== currentVer) {
+            throw makeConflictError(
+              'Conflict: Your data is out of date. Another session has saved newer changes.',
+              currentVer,
+              existingUd
+            );
+          }
+        }
+      }
+
+      await Product.deleteMany({ userId: req.user.sub, source: 'user' }, sessionOpts);
+
+      const inserted = docsToInsert.length > 0
+        ? await Product.insertMany(docsToInsert, { ...sessionOpts, ordered: true })
+        : [];
+
+      const formatted = inserted.map(formatInventoryProduct);
+      const udInventory = formatted.map(item => ({
+        id: item.id,
+        userId: req.user.sub,
+        name: item.name,
+        category: item.category,
+        quantity: item.quantity,
+        expiryDate: item.expiryDate,
+        warrantyDate: item.warrantyDate,
+        description: item.description,
+        imageUrl: item.imageUrl,
+        status: item.status
+      }));
+
+      if (!existingUd) {
+        const createdArr = await UserData.create([{
+          userId: req.user.sub,
+          inventory: udInventory,
+          shoppingList: hasShoppingList ? shoppingList : [],
+          version: 1
+        }], sessionOpts);
+        const createdUd = Array.isArray(createdArr) ? createdArr[0] : createdArr;
+        return {
+          products: formatted,
+          shoppingList: createdUd.shoppingList || [],
+          version: createdUd.version,
+          updatedAt: createdUd.updatedAt
+        };
+      }
+
+      const setFields = {
+        inventory: udInventory
+      };
+      if (hasShoppingList) {
+        setFields.shoppingList = shoppingList;
+      }
+
+      const { filter, update } = buildUserDataVersionUpdate(existingUd, hasVersion, clientVersion, setFields);
+      const updatedUd = await UserData.findOneAndUpdate(
+        filter,
+        update,
+        { new: true, runValidators: true, ...sessionOpts }
+      );
+
+      if (!updatedUd) {
+        const latest = await UserData.findOne({ userId: req.user.sub }, null, sessionOpts).lean();
+        throw makeConflictError(
+          'Conflict: Another session updated this document concurrently.',
+          latest ? (Number(latest.version) || 1) : 1,
+          latest
+        );
+      }
+
+      return {
+        products: formatted,
+        shoppingList: updatedUd.shoppingList || [],
+        version: updatedUd.version,
+        updatedAt: updatedUd.updatedAt
+      };
+    });
+
+    return res.set('Cache-Control', 'no-store').json({
+      success: true,
+      ok: true,
+      products: result.products,
+      shoppingList: result.shoppingList,
+      version: result.version,
+      updatedAt: result.updatedAt
+    });
+  } catch (e) {
+    if (e && e.status === 409) {
+      return res.status(409).json({
+        error: e.message,
+        currentVersion: e.currentVersion,
+        serverData: e.serverData || null
+      });
+    }
+    return next(e);
+  }
+});
+
 // ----------------------------------------------------------------------------
 // 5. GET /api/products/:id
 // ----------------------------------------------------------------------------

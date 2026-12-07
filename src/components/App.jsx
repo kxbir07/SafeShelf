@@ -397,8 +397,13 @@ export function SafeShelfApp() {
           confirmText: 'Restore',
           onConfirm: async () => {
             const importedProducts = data.inventory.map((item) => ({ ...item, userId: uid }));
-            await StorageModule.saveProducts(importedProducts);
-            const syncRes = await StorageModule.saveShoppingList(uid, data.shoppingList);
+            const restoreRes = await StorageModule.replaceInventoryProducts(importedProducts, data.shoppingList);
+            if (!restoreRes || !restoreRes.ok) {
+              const errMsg = (restoreRes && restoreRes.error) || 'Failed to restore backup to database.';
+              pushToast(errMsg, 'error');
+              resolve({ error: errMsg });
+              return;
+            }
             const writeMap = (key, val) => {
               let map = {};
               try { map = JSON.parse(localStorage.getItem(key) || '{}'); } catch (_) {}
@@ -407,19 +412,25 @@ export function SafeShelfApp() {
             };
             writeMap('safeshelf_shopping_suppressed', Array.isArray(data.shoppingSuppressed) ? data.shoppingSuppressed : []);
             writeMap('safeshelf_dismissed_notifications', Array.isArray(data.dismissedNotifications) ? data.dismissedNotifications : []);
+            const loaded = StorageModule.loadProducts();
+            products = loaded;
+            setProductsList(loaded);
+            const syncRes = await ShoppingListModule.syncShoppingList(loaded);
+            setShoppingList(ShoppingListModule.getShoppingList());
+            if (!syncRes || !syncRes.ok) {
+              const errMsg = (syncRes && (syncRes.error || syncRes.reason)) || 'Shopping list synchronization failed after restore.';
+              pushToast(errMsg, 'error');
+              resolve({ error: errMsg });
+              return;
+            }
             if (data.household) {
               updatePrefs({
                 notificationsEnabled: data.household.notificationsEnabled !== false,
                 reminderDays: [3, 7, 14, 30].includes(Number(data.household.reminderDays)) ? Number(data.household.reminderDays) : 7
               });
             }
-            const loaded = StorageModule.loadProducts();
-            products = loaded;
-            setProductsList(loaded);
-            ShoppingListModule.syncShoppingList(loaded);
-            setShoppingList(ShoppingListModule.getShoppingList());
             setDismissedTick((t) => t + 1);
-            const msg = syncRes && syncRes.ok ? 'Backup restored and synced.' : 'Backup restored locally.';
+            const msg = 'Backup restored and synced.';
             pushToast(msg, 'success');
             resolve({ ok: true, message: msg });
           }
@@ -433,14 +444,18 @@ export function SafeShelfApp() {
   function handleClearHouseholdData() {
     setConfirmConfig({
       title: 'Clear all household data?',
-      message: 'This permanently removes all inventory items and shopping list entries from this browser. This cannot be undone.',
+      message: 'This permanently removes all inventory items and shopping list entries from this browser and your cloud account. This cannot be undone.',
       confirmText: 'Clear data',
       onConfirm: async () => {
-        await StorageModule.saveProducts([]);
-        await StorageModule.saveShoppingList(uid, []);
+        const clearRes = await StorageModule.clearAllHouseholdData();
+        if (!clearRes || !clearRes.ok) {
+          pushToast((clearRes && clearRes.error) || 'Could not clear household data from database.', 'error');
+          return;
+        }
         products = [];
         setProductsList([]);
         setShoppingList([]);
+        setDismissedTick((t) => t + 1);
         pushToast('Household data cleared.', 'info');
       }
     });

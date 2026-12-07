@@ -868,6 +868,168 @@ const AuthModule = {
       }
     },
 
+    async clearAllHouseholdData() {
+      const token = localStorage.getItem('safeshelf_auth_token');
+      const uid = AuthModule.currentUser && AuthModule.currentUser.id;
+      if (!token || !uid) {
+        return { ok: false, status: 'unauthenticated', error: 'Authentication required to clear household data.' };
+      }
+      this.updateSyncUI('pending');
+      try {
+        const response = await fetch('/api/products/inventory', {
+          method: 'DELETE',
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${token}`
+          },
+          body: JSON.stringify({ clearShoppingList: true, version: this.getVersion() })
+        });
+        if (response.status === 401) {
+          this.updateSyncUI('failed', 'Session expired');
+          AuthModule.logout({ skipSync: true });
+          return { ok: false, status: 'expired', error: 'Session expired. Please sign in again.' };
+        }
+        if (response.status === 409) {
+          const conflictPayload = await response.json().catch(() => ({}));
+          const serverVersion = conflictPayload.currentVersion !== undefined ? conflictPayload.currentVersion : (this.getVersion() + 1);
+          this.updateSyncUI('conflict', 'Conflict: newer cloud data');
+          this.handleConflict(conflictPayload, serverVersion);
+          return { ok: false, status: 'conflict', error: conflictPayload.error || 'Sync conflict detected. Please resolve before clearing.' };
+        }
+        if (response.status === 503) {
+          this.updateSyncUI('offline', 'MongoDB offline');
+          return { ok: false, status: 'offline', error: 'MongoDB is offline. Household data could not be cleared from the database.' };
+        }
+        const data = await response.json().catch(() => ({}));
+        if (!response.ok) {
+          const errMsg = data.error || `Server error (${response.status})`;
+          this.updateSyncUI('failed', errMsg);
+          return { ok: false, status: 'failed', error: errMsg };
+        }
+
+        // Clear local user-scoped mirrors only after database clear succeeds
+        try {
+          const allProducts = JSON.parse(localStorage.getItem(this.STORAGE_KEY) || '[]').filter(p => p && p.userId !== uid);
+          localStorage.setItem(this.STORAGE_KEY, JSON.stringify(allProducts));
+
+          const storedLists = JSON.parse(localStorage.getItem(this.SHOPPING_LIST_KEY) || '[]');
+          let nextLists = [];
+          if (Array.isArray(storedLists)) {
+            nextLists = storedLists.filter(entry => entry && entry.userId !== uid);
+          } else if (storedLists && typeof storedLists === 'object') {
+            Object.keys(storedLists).forEach(k => {
+              if (k !== uid && Array.isArray(storedLists[k])) nextLists.push({ userId: k, items: storedLists[k] });
+            });
+          }
+          localStorage.setItem(this.SHOPPING_LIST_KEY, JSON.stringify(nextLists));
+
+          const clearMapUser = (key) => {
+            let map = {};
+            try { map = JSON.parse(localStorage.getItem(key) || '{}'); } catch (_) {}
+            if (map && typeof map === 'object') {
+              delete map[uid];
+              localStorage.setItem(key, JSON.stringify(map));
+            }
+          };
+          clearMapUser('safeshelf_shopping_suppressed');
+          clearMapUser('safeshelf_dismissed_notifications');
+        } catch (_) {}
+
+        this.setVersion(Number(data.version) || 0);
+        const timeStr = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+        this.updateSyncUI('saved', timeStr);
+        return { ok: true, status: 'saved', version: data.version || 0, deletedCount: data.deletedCount || 0 };
+      } catch (err) {
+        this.updateSyncUI('offline', 'Network error');
+        return { ok: false, status: 'offline', error: err.message || 'Network error clearing household data.' };
+      }
+    },
+
+    async replaceInventoryProducts(items, shoppingList) {
+      const token = localStorage.getItem('safeshelf_auth_token');
+      const uid = AuthModule.currentUser && AuthModule.currentUser.id;
+      if (!token || !uid) {
+        return { ok: false, status: 'unauthenticated', error: 'Authentication required to restore backup.' };
+      }
+      this.updateSyncUI('pending');
+      try {
+        const payload = {
+          products: Array.isArray(items) ? items : [],
+          version: this.getVersion()
+        };
+        if (Array.isArray(shoppingList)) {
+          payload.shoppingList = shoppingList;
+        }
+        const response = await fetch('/api/products/inventory', {
+          method: 'PUT',
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${token}`
+          },
+          body: JSON.stringify(payload)
+        });
+        if (response.status === 401) {
+          this.updateSyncUI('failed', 'Session expired');
+          AuthModule.logout({ skipSync: true });
+          return { ok: false, status: 'expired', error: 'Session expired. Please sign in again.' };
+        }
+        if (response.status === 409) {
+          const conflictPayload = await response.json().catch(() => ({}));
+          const serverVersion = conflictPayload.currentVersion !== undefined ? conflictPayload.currentVersion : (this.getVersion() + 1);
+          this.updateSyncUI('conflict', 'Conflict: newer cloud data');
+          this.handleConflict(conflictPayload, serverVersion);
+          return { ok: false, status: 'conflict', error: conflictPayload.error || 'Sync conflict detected while restoring backup.' };
+        }
+        if (response.status === 503) {
+          this.updateSyncUI('offline', 'MongoDB offline');
+          return { ok: false, status: 'offline', error: 'MongoDB is offline. Backup could not be restored to the database.' };
+        }
+        const data = await response.json().catch(() => ({}));
+        if (!response.ok) {
+          const errMsg = data.error || `Server error (${response.status})`;
+          this.updateSyncUI('failed', errMsg);
+          return { ok: false, status: 'failed', error: errMsg };
+        }
+
+        const restoredProducts = (Array.isArray(data.products) ? data.products : []).map(p => ({ ...p, userId: uid }));
+        const restoredShopping = Array.isArray(data.shoppingList) ? data.shoppingList : (Array.isArray(shoppingList) ? shoppingList : []);
+
+        // Persist local mirrors only after atomic server replace succeeds
+        try {
+          const allProducts = JSON.parse(localStorage.getItem(this.STORAGE_KEY) || '[]').filter(p => p && p.userId !== uid);
+          localStorage.setItem(this.STORAGE_KEY, JSON.stringify([...allProducts, ...restoredProducts]));
+
+          const storedLists = JSON.parse(localStorage.getItem(this.SHOPPING_LIST_KEY) || '[]');
+          let nextLists = [];
+          if (Array.isArray(storedLists)) {
+            nextLists = storedLists.filter(entry => entry && entry.userId !== uid);
+          } else if (storedLists && typeof storedLists === 'object') {
+            Object.keys(storedLists).forEach(k => {
+              if (k !== uid && Array.isArray(storedLists[k])) nextLists.push({ userId: k, items: storedLists[k] });
+            });
+          }
+          nextLists.push({ userId: uid, items: restoredShopping });
+          localStorage.setItem(this.SHOPPING_LIST_KEY, JSON.stringify(nextLists));
+        } catch (_) {}
+
+        if (data.version !== undefined) {
+          this.setVersion(Number(data.version) || 1);
+        }
+        const timeStr = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+        this.updateSyncUI('saved', timeStr);
+        return {
+          ok: true,
+          status: 'saved',
+          products: restoredProducts,
+          shoppingList: restoredShopping,
+          version: data.version
+        };
+      } catch (err) {
+        this.updateSyncUI('offline', 'Network error');
+        return { ok: false, status: 'offline', error: err.message || 'Network error restoring backup.' };
+      }
+    },
+
     /**
      * Downloads the latest user inventory and shopping list from MongoDB.
      *
