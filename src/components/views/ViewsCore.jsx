@@ -27,17 +27,30 @@ import {
 /* ------------------------------------------------------------------------
  * 1. Login & Registration View (Login.dc.html)
  * ------------------------------------------------------------------------ */
-export function LoginView({ onAuthenticated }) {
-  const [mode, setMode] = React.useState('login'); // 'login' | 'register'
+export function LoginView({ onAuthenticated, initialMode = 'login', initialResetToken = '' }) {
+  const [mode, setMode] = React.useState(initialMode); // 'login' | 'register' | 'forgot' | 'reset'
   const [email, setEmail] = React.useState('');
   const [password, setPassword] = React.useState('');
   const [regName, setRegName] = React.useState('');
   const [regEmail, setRegEmail] = React.useState('');
   const [regPassword, setRegPassword] = React.useState('');
   const [regConfirm, setRegConfirm] = React.useState('');
+  const [forgotEmail, setForgotEmail] = React.useState('');
+  const [resetEmail, setResetEmail] = React.useState('');
+  const [resetOtp, setResetOtp] = React.useState('');
+  const [resetToken, setResetToken] = React.useState(initialResetToken || '');
+  const [resetNewPassword, setResetNewPassword] = React.useState('');
+  const [resetConfirmPassword, setResetConfirmPassword] = React.useState('');
   const [error, setError] = React.useState('');
   const [successMsg, setSuccessMsg] = React.useState('');
   const [loading, setLoading] = React.useState(false);
+
+  React.useEffect(() => {
+    if (initialResetToken) {
+      setResetToken(initialResetToken);
+      setMode('reset');
+    }
+  }, [initialResetToken]);
 
   async function handleLogin(e) {
     e.preventDefault();
@@ -56,13 +69,17 @@ export function LoginView({ onAuthenticated }) {
     try {
       const { data } = await apiClient.post('/api/auth/login', { email: cleanEmail, password }, { skipAuth: true });
       localStorage.setItem(AUTH_TOKEN_KEY, data.token);
+      const prefs = (data.user && data.user.emailPreferences) || {};
       const sessionUser = {
         id: data.user.id,
         name: data.user.name,
         email: data.user.email,
         role: data.user.role,
-        notificationsEnabled: true,
-        reminderDays: 7
+        notificationsEnabled: prefs.notificationsEnabled !== false,
+        reminderDays: [3, 7, 14, 30].includes(Number(prefs.reminderDays)) ? Number(prefs.reminderDays) : 7,
+        loginNotifications: prefs.loginNotifications !== false,
+        lowStockAlerts: prefs.lowStockAlerts !== false,
+        expiryReminders: prefs.expiryReminders !== false
       };
       localStorage.setItem(AuthModule.CURRENT_USER_KEY, JSON.stringify(sessionUser));
       AuthModule.currentUser = sessionUser;
@@ -106,6 +123,76 @@ export function LoginView({ onAuthenticated }) {
       setSuccessMsg('Household account created. Please sign in.');
     } catch (err) {
       setError(getApiErrorMessage(err, 'Registration failed.'));
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  async function handleForgotPassword(e) {
+    e.preventDefault();
+    setError('');
+    setSuccessMsg('');
+    const cleanEmail = forgotEmail.trim();
+    if (!cleanEmail || !isValidEmail(cleanEmail)) {
+      setError('Please enter a valid email address.');
+      return;
+    }
+    setLoading(true);
+    try {
+      const { data } = await apiClient.post('/api/auth/forgot-password', { email: cleanEmail }, { skipAuth: true });
+      setResetEmail(cleanEmail);
+      setResetToken('');
+      setSuccessMsg(
+        (data && data.message) ||
+        'If an account with that email exists, a password reset code and link have been sent.'
+      );
+    } catch (err) {
+      setError(getApiErrorMessage(err, 'Unable to process password reset request.'));
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  async function handleResetPassword(e) {
+    e.preventDefault();
+    setError('');
+    setSuccessMsg('');
+    const cleanEmail = resetEmail.trim();
+    const cleanOtp = resetOtp.trim();
+    if (!resetToken) {
+      if (!cleanEmail || !isValidEmail(cleanEmail)) {
+        setError('Please enter your email address.');
+        return;
+      }
+      if (!/^\d{6}$/.test(cleanOtp)) {
+        setError('Please enter the 6-digit reset code from your email.');
+        return;
+      }
+    }
+    if (resetNewPassword.length < 8 || resetNewPassword.length > 128) {
+      setError('New password must contain between 8 and 128 characters.');
+      return;
+    }
+    if (resetNewPassword !== resetConfirmPassword) {
+      setError('Passwords do not match.');
+      return;
+    }
+    setLoading(true);
+    try {
+      const payload = resetToken
+        ? { token: resetToken, newPassword: resetNewPassword }
+        : { email: cleanEmail, otp: cleanOtp, newPassword: resetNewPassword };
+      const { data } = await apiClient.post('/api/auth/reset-password', payload, { skipAuth: true });
+      setMode('login');
+      if (cleanEmail) setEmail(cleanEmail);
+      setPassword('');
+      setResetOtp('');
+      setResetToken('');
+      setResetNewPassword('');
+      setResetConfirmPassword('');
+      setSuccessMsg((data && data.message) || 'Password reset successful. You can now sign in.');
+    } catch (err) {
+      setError(getApiErrorMessage(err, 'Invalid or expired reset code or link.'));
     } finally {
       setLoading(false);
     }
@@ -172,7 +259,22 @@ export function LoginView({ onAuthenticated }) {
                 autoComplete="email"
                 required
               />
-              <label className="mu" htmlFor="loginPassword">Password</label>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                <label className="mu" htmlFor="loginPassword">Password</label>
+                <button
+                  type="button"
+                  id="showForgotPasswordBtn"
+                  style={{ border: 0, background: 'transparent', padding: 0, color: '#14261D', fontSize: 12, fontWeight: 600, textDecoration: 'underline', cursor: 'pointer' }}
+                  onClick={() => {
+                    setForgotEmail(email.trim());
+                    setMode('forgot');
+                    setError('');
+                    setSuccessMsg('');
+                  }}
+                >
+                  Forgot password?
+                </button>
+              </div>
               <input
                 id="loginPassword"
                 type="password"
@@ -188,12 +290,12 @@ export function LoginView({ onAuthenticated }) {
               ) : (
                 <div id="loginError" style={{ display: 'none' }} />
               )}
-              {successMsg ? <div><StatusPill tone="g" label={successMsg} /></div> : null}
+              {successMsg ? <div id="loginSuccess"><StatusPill tone="g" label={successMsg} /></div> : null}
               <button type="submit" className="pr" style={{ width: '100%', marginTop: 6 }} disabled={loading}>
                 {loading ? 'Signing in…' : 'Sign in'}
               </button>
             </form>
-          ) : (
+          ) : mode === 'register' ? (
             <form id="registerForm" onSubmit={handleRegister} noValidate style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
               <h1 className="t1" style={{ fontSize: 40, marginBottom: 4 }}>Create household</h1>
               <label className="mu" htmlFor="regName">Household / Full name</label>
@@ -244,6 +346,133 @@ export function LoginView({ onAuthenticated }) {
               <button type="submit" className="pr" style={{ width: '100%', marginTop: 6 }} disabled={loading}>
                 {loading ? 'Creating household…' : 'Create household'}
               </button>
+            </form>
+          ) : mode === 'forgot' ? (
+            <form id="forgotPasswordForm" onSubmit={handleForgotPassword} noValidate style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+              <h1 className="t1" style={{ fontSize: 38, marginBottom: 4 }}>Recover account</h1>
+              <div className="mu">Enter your registered email and we will send a single-use 6-digit reset code and link.</div>
+              <label className="mu" htmlFor="forgotEmailInput">Email</label>
+              <input
+                id="forgotEmailInput"
+                type="email"
+                className="in"
+                placeholder="sharma@example.com"
+                value={forgotEmail}
+                onChange={(e) => setForgotEmail(e.target.value)}
+                autoComplete="email"
+                required
+              />
+              {error ? <div id="forgotError"><StatusPill tone="r" label={error} /></div> : null}
+              {successMsg ? <div id="forgotSuccess"><StatusPill tone="g" label={successMsg} /></div> : null}
+              <button type="submit" className="pr" style={{ width: '100%', marginTop: 6 }} disabled={loading}>
+                {loading ? 'Sending reset code…' : 'Send reset code'}
+              </button>
+              <div className="fl" style={{ justifyContent: 'space-between', marginTop: 4 }}>
+                <button
+                  type="button"
+                  id="enterResetCodeBtn"
+                  className="act act-sm"
+                  onClick={() => {
+                    if (forgotEmail.trim()) setResetEmail(forgotEmail.trim());
+                    setResetToken('');
+                    setMode('reset');
+                    setError('');
+                    setSuccessMsg('');
+                  }}
+                >
+                  I have a reset code
+                </button>
+                <button
+                  type="button"
+                  className="act act-sm"
+                  onClick={() => { setMode('login'); setError(''); setSuccessMsg(''); }}
+                >
+                  Back to sign in
+                </button>
+              </div>
+            </form>
+          ) : (
+            <form id="resetPasswordForm" onSubmit={handleResetPassword} noValidate style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+              <h1 className="t1" style={{ fontSize: 38, marginBottom: 4 }}>Reset password</h1>
+              {resetToken ? (
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
+                  <StatusPill tone="g" label="Using secure email reset link" />
+                  <button
+                    type="button"
+                    className="act act-sm"
+                    onClick={() => setResetToken('')}
+                  >
+                    Use 6-digit code instead
+                  </button>
+                </div>
+              ) : (
+                <>
+                  <label className="mu" htmlFor="resetEmailInput">Email</label>
+                  <input
+                    id="resetEmailInput"
+                    type="email"
+                    className="in"
+                    placeholder="sharma@example.com"
+                    value={resetEmail}
+                    onChange={(e) => setResetEmail(e.target.value)}
+                    required
+                  />
+                  <label className="mu" htmlFor="resetOtpInput">6-digit reset code</label>
+                  <input
+                    id="resetOtpInput"
+                    type="text"
+                    inputMode="numeric"
+                    maxLength={6}
+                    className="in"
+                    placeholder="123456"
+                    value={resetOtp}
+                    onChange={(e) => setResetOtp(e.target.value.replace(/\D/g, '').slice(0, 6))}
+                    required
+                  />
+                </>
+              )}
+              <label className="mu" htmlFor="resetNewPasswordInput">New password (min 8 characters)</label>
+              <input
+                id="resetNewPasswordInput"
+                type="password"
+                className="in"
+                placeholder="Min. 8 characters"
+                value={resetNewPassword}
+                onChange={(e) => setResetNewPassword(e.target.value)}
+                autoComplete="new-password"
+                required
+              />
+              <label className="mu" htmlFor="resetConfirmPasswordInput">Confirm new password</label>
+              <input
+                id="resetConfirmPasswordInput"
+                type="password"
+                className="in"
+                placeholder="Re-enter new password"
+                value={resetConfirmPassword}
+                onChange={(e) => setResetConfirmPassword(e.target.value)}
+                autoComplete="new-password"
+                required
+              />
+              {error ? <div id="resetError"><StatusPill tone="r" label={error} /></div> : null}
+              <button type="submit" className="pr" style={{ width: '100%', marginTop: 6 }} disabled={loading}>
+                {loading ? 'Updating password…' : 'Update password'}
+              </button>
+              <div className="fl" style={{ justifyContent: 'space-between', marginTop: 4 }}>
+                <button
+                  type="button"
+                  className="act act-sm"
+                  onClick={() => { setMode('forgot'); setError(''); setSuccessMsg(''); }}
+                >
+                  Request new code
+                </button>
+                <button
+                  type="button"
+                  className="act act-sm"
+                  onClick={() => { setMode('login'); setError(''); setSuccessMsg(''); }}
+                >
+                  Back to sign in
+                </button>
+              </div>
             </form>
           )}
         </div>

@@ -4,29 +4,46 @@
  * ============================================================================
  * Purpose:
  *   Handles user account lifecycle:
- *     1. POST /api/auth/register — Create a new account with hashed password
- *     2. POST /api/auth/login    — Verify password and issue a JWT session token
- *     3. PUT  /api/auth/profile  — Update account profile (name, email)
+ *     1. POST /api/auth/register        — Create a new account & send welcome email
+ *     2. POST /api/auth/login           — Verify password, issue JWT, send login notice
+ *     3. POST /api/auth/forgot-password — Generate expiring single-use OTP & reset link
+ *     4. POST /api/auth/reset-password  — Verify hashed OTP/token and reset password
+ *     5. GET  /api/auth/preferences     — Get email & notification preferences
+ *     6. PUT  /api/auth/preferences     — Update email & notification preferences
+ *     7. PUT  /api/auth/profile         — Update account profile (name, email)
  *
  * Security:
- *   - Passwords are never saved in plain text; they are hashed using bcrypt
- *     with 12 salt rounds.
- *   - Issues HMAC-SHA256 JWT tokens containing the user ID in the `sub` claim.
- *   - Requires MongoDB to be active; returns HTTP 503 if the database is offline.
+ *   - Passwords are never saved in plain text; hashed with bcrypt (12 rounds).
+ *   - Password reset OTPs & tokens are stored only as SHA-256 hashes.
+ *   - Forgot-password never reveals whether an email address is registered.
+ *   - Login notifications run asynchronously and never block or break login.
  * ============================================================================
  */
 
 const express = require('express');
+const crypto = require('crypto');
 const bcrypt = require('bcryptjs');
 const jwt = require('jsonwebtoken');
+const rateLimit = require('express-rate-limit');
 const User = require('../models/User');
+const PasswordReset = require('../models/PasswordReset');
+const auth = require('../middleware/auth');
+const {
+  isValidEmailAddress,
+  normalizeEmailAddress,
+  getResendConfig,
+  sendWelcomeEmail,
+  sendPasswordResetEmail,
+  sendLoginNotificationEmail
+} = require('../services/emailService');
+const { resolveApproxLocation } = require('../services/geolocationService');
 
 const router = express.Router();
 
-/**
- * Middleware: Verify that the server has an active JWT_SECRET.
- * If not, authentication services cannot securely sign tokens.
- */
+const RESET_EXPIRY_MINUTES = 15;
+const MAX_OTP_ATTEMPTS = 5;
+const LOGIN_NOTIFY_COOLDOWN_MS = 15 * 60 * 1000;
+
 const requireJwt = (req, res, next) =>
   req.app.locals.jwtReady
     ? next()
@@ -34,10 +51,6 @@ const requireJwt = (req, res, next) =>
         error: 'Authentication is not configured. Set a strong JWT_SECRET and restart the server.'
       });
 
-/**
- * Middleware: Verify that MongoDB is currently connected.
- * If MongoDB is down, user account operations return HTTP 503 with a friendly message.
- */
 const requireDatabase = (req, res, next) =>
   req.app.locals.mongoReady
     ? next()
@@ -45,15 +58,24 @@ const requireDatabase = (req, res, next) =>
         error: 'Account service is unavailable because MongoDB is disconnected. Please try again shortly.'
       });
 
-// Apply prerequisite checks across all authentication endpoints
 router.use(requireJwt, requireDatabase);
 
-/**
- * Helper: Generate a signed JSON Web Token (JWT) for a user.
- *
- * @param {Object} user - The Mongoose user document.
- * @returns {string} Signed JWT string valid for the configured duration (default: 7 days).
- */
+const forgotPasswordLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  limit: 10,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: { error: 'Too many password reset requests. Please try again in 15 minutes.' }
+});
+
+const resetPasswordLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  limit: 15,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: { error: 'Too many password reset attempts. Please try again later.' }
+});
+
 const tokenFor = user =>
   jwt.sign(
     { sub: user._id.toString(), email: user.email, role: user.role },
@@ -61,103 +83,427 @@ const tokenFor = user =>
     { algorithm: 'HS256', expiresIn: process.env.JWT_EXPIRES_IN || '7d' }
   );
 
+function sanitizeEmailPreferences(prefs = {}) {
+  const days = Number(prefs.reminderDays);
+  return {
+    notificationsEnabled: prefs.notificationsEnabled !== false,
+    reminderDays: [3, 7, 14, 30].includes(days) ? days : 7,
+    loginNotifications: prefs.loginNotifications !== false,
+    lowStockAlerts: prefs.lowStockAlerts !== false,
+    expiryReminders: prefs.expiryReminders !== false
+  };
+}
+
+function formatUserResponse(user) {
+  return {
+    id: user._id,
+    name: user.name,
+    email: user.email,
+    role: user.role,
+    emailPreferences: sanitizeEmailPreferences(user.emailPreferences)
+  };
+}
+
+function sha256Hex(value) {
+  return crypto.createHash('sha256').update(String(value)).digest('hex');
+}
+
+function timingSafeHexEqual(a, b) {
+  if (typeof a !== 'string' || typeof b !== 'string' || a.length !== b.length) {
+    return false;
+  }
+  return crypto.timingSafeEqual(Buffer.from(a, 'utf8'), Buffer.from(b, 'utf8'));
+}
+
+function extractClientIp(req) {
+  const raw = req.ip || (req.socket && req.socket.remoteAddress) || '';
+  return String(raw).replace(/^::ffff:/, '').slice(0, 64) || 'Unavailable';
+}
+
+function extractUserAgent(req) {
+  return String(req.headers['user-agent'] || 'Browser session').slice(0, 140);
+}
+
+/**
+ * Atomically enforces login notification deduplication and dispatches the email
+ * asynchronously without blocking or affecting the login response.
+ */
+function dispatchLoginNotificationAsync(user, req) {
+  const prefs = sanitizeEmailPreferences(user.emailPreferences);
+  if (!prefs.notificationsEnabled || !prefs.loginNotifications) {
+    return;
+  }
+
+  const ipAddress = extractClientIp(req);
+  const userAgent = extractUserAgent(req);
+  const metaHash = sha256Hex(`${ipAddress}|${userAgent}`);
+  const cutoff = new Date(Date.now() - LOGIN_NOTIFY_COOLDOWN_MS);
+  const now = new Date();
+
+  setImmediate(async () => {
+    try {
+      // Send only if no notification was sent recently, or if client metadata changed
+      const updated = await User.findOneAndUpdate(
+        {
+          _id: user._id,
+          $or: [
+            { lastLoginNotificationAt: null },
+            { lastLoginNotificationAt: { $lt: cutoff } },
+            { lastLoginMeta: { $ne: metaHash } }
+          ]
+        },
+        {
+          $set: {
+            lastLoginNotificationAt: now,
+            lastLoginMeta: metaHash
+          }
+        },
+        { new: true }
+      ).lean();
+
+      if (!updated) {
+        return; // Deduplicated: same client logged in within cooldown window
+      }
+
+      const timestamp = now.toLocaleString('en-US', {
+        dateStyle: 'medium',
+        timeStyle: 'short',
+        timeZone: 'UTC'
+      }) + ' UTC';
+
+      // Resolve approximate geographical location asynchronously without ever exposing raw IP
+      const location = await resolveApproxLocation(ipAddress);
+
+      await sendLoginNotificationEmail({
+        name: updated.name,
+        email: updated.email,
+        timestamp,
+        location,
+        userAgent
+      });
+    } catch (err) {
+      console.error('[Auth] Login notification dispatch failed:', err.message);
+    }
+  });
+}
+
 // ----------------------------------------------------------------------------
 // POST /api/auth/register
 // ----------------------------------------------------------------------------
-// Registers a new user account with validated email, name, and hashed password.
 router.post('/register', async (req, res, next) => {
   try {
     const name = String(req.body.name || '').trim();
-    const email = String(req.body.email || '').trim().toLowerCase();
+    const rawEmail = String(req.body.email || '');
+    const email = normalizeEmailAddress(rawEmail);
     const password = String(req.body.password || '');
 
-    // Input validation: ensure valid lengths and email format
-    if (name.length < 2 || name.length > 80 || !/^\S+@\S+\.\S+$/.test(email) || email.length > 254 || password.length < 8 || password.length > 128) {
+    if (
+      name.length < 2 ||
+      name.length > 80 ||
+      !email ||
+      !isValidEmailAddress(rawEmail) ||
+      password.length < 8 ||
+      password.length > 128
+    ) {
       return res.status(400).json({ error: 'Enter a name, valid email and password of at least 8 characters.' });
     }
 
-    // Check if an account with this email already exists
     if (await User.exists({ email })) {
       return res.status(409).json({ error: 'An account with this email already exists.' });
     }
 
-    // Hash the password with bcrypt (12 rounds) and create the user in MongoDB
     const user = await User.create({
       name,
       email,
       passwordHash: await bcrypt.hash(password, 12)
     });
 
-    // Return the session token and user profile
-    res.status(201).json({
+    // Send welcome email asynchronously; delivery issues must never block registration
+    setImmediate(() => {
+      sendWelcomeEmail({ name: user.name, email: user.email }).catch((err) => {
+        console.error('[Auth] Welcome email dispatch failed:', err.message);
+      });
+    });
+
+    return res.status(201).json({
       token: tokenFor(user),
-      user: { id: user._id, name: user.name, email: user.email, role: user.role }
+      user: formatUserResponse(user)
     });
   } catch (e) {
-    next(e);
+    return next(e);
   }
 });
 
 // ----------------------------------------------------------------------------
 // POST /api/auth/login
 // ----------------------------------------------------------------------------
-// Authenticates user credentials and returns a JWT session token.
 router.post('/login', async (req, res, next) => {
   try {
-    const email = String(req.body.email || '').trim().toLowerCase();
+    const email = normalizeEmailAddress(String(req.body.email || ''));
     const password = String(req.body.password || '');
 
-    // Look up the user record by email
-    const user = await User.findOne({ email });
+    if (!email || !password) {
+      return res.status(401).json({ error: 'Invalid email or password.' });
+    }
 
-    // Compare the submitted password against the stored bcrypt hash
+    const user = await User.findOne({ email });
     if (!user || !(await bcrypt.compare(password, user.passwordHash))) {
       return res.status(401).json({ error: 'Invalid email or password.' });
     }
 
-    // Successful login: issue a fresh JWT token
-    res.json({
+    dispatchLoginNotificationAsync(user, req);
+
+    return res.json({
       token: tokenFor(user),
-      user: { id: user._id, name: user.name, email: user.email, role: user.role }
+      user: formatUserResponse(user)
     });
   } catch (e) {
-    next(e);
+    return next(e);
   }
 });
 
-// Import authentication middleware for protected account routes
-const auth = require('../middleware/auth');
+// ----------------------------------------------------------------------------
+// POST /api/auth/forgot-password
+// ----------------------------------------------------------------------------
+router.post('/forgot-password', forgotPasswordLimiter, async (req, res, next) => {
+  try {
+    const rawEmail = String(req.body.email || '');
+    const email = normalizeEmailAddress(rawEmail);
+
+    if (!email) {
+      return res.status(400).json({ error: 'Please enter a valid email address.' });
+    }
+
+    const genericMessage = 'If an account with that email exists, a password reset code and link have been sent.';
+    const user = await User.findOne({ email }).lean();
+
+    if (user) {
+      // Invalidate any prior unused reset tokens for this user
+      await PasswordReset.updateMany(
+        { userId: user._id, usedAt: null },
+        { $set: { usedAt: new Date() } }
+      );
+
+      const otp = String(crypto.randomInt(100000, 1000000));
+      const rawToken = crypto.randomBytes(32).toString('hex');
+      const expiresAt = new Date(Date.now() + RESET_EXPIRY_MINUTES * 60 * 1000);
+
+      await PasswordReset.create({
+        userId: user._id,
+        email: user.email,
+        otpHash: sha256Hex(otp),
+        tokenHash: sha256Hex(rawToken),
+        expiresAt
+      });
+
+      const { appUrl } = getResendConfig();
+      const resetUrl = `${appUrl}/reset-password?token=${encodeURIComponent(rawToken)}`;
+
+      // Dispatch reset email without exposing account existence or provider internals
+      await sendPasswordResetEmail({
+        name: user.name,
+        email: user.email,
+        otp,
+        resetUrl,
+        expiresMinutes: RESET_EXPIRY_MINUTES
+      }).catch((err) => {
+        console.error('[Auth] Password reset email failed:', err.message);
+      });
+    }
+
+    return res.json({ ok: true, message: genericMessage });
+  } catch (e) {
+    return next(e);
+  }
+});
+
+// ----------------------------------------------------------------------------
+// POST /api/auth/reset-password
+// ----------------------------------------------------------------------------
+router.post('/reset-password', resetPasswordLimiter, async (req, res, next) => {
+  try {
+    const rawToken = req.body.token !== undefined ? String(req.body.token).trim() : '';
+    const rawEmail = req.body.email !== undefined ? String(req.body.email) : '';
+    const rawOtp = req.body.otp !== undefined ? String(req.body.otp).trim() : '';
+    const newPassword = String(req.body.newPassword || '');
+
+    if (newPassword.length < 8 || newPassword.length > 128) {
+      return res.status(400).json({ error: 'New password must be between 8 and 128 characters.' });
+    }
+
+    const now = new Date();
+    const invalidMsg = 'Invalid or expired reset code or link.';
+    let matchedReset = null;
+
+    if (rawToken) {
+      if (!/^[a-f0-9]{64}$/i.test(rawToken)) {
+        return res.status(400).json({ error: invalidMsg });
+      }
+      const tokenHash = sha256Hex(rawToken);
+      matchedReset = await PasswordReset.findOneAndUpdate(
+        {
+          tokenHash,
+          usedAt: null,
+          expiresAt: { $gt: now }
+        },
+        { $set: { usedAt: now } },
+        { new: false }
+      );
+    } else {
+      const email = normalizeEmailAddress(rawEmail);
+      if (!email || !/^\d{6}$/.test(rawOtp)) {
+        return res.status(400).json({ error: 'Enter your email address and 6-digit reset code.' });
+      }
+
+      const candidate = await PasswordReset.findOne({
+        email,
+        usedAt: null,
+        expiresAt: { $gt: now }
+      }).sort({ createdAt: -1 });
+
+      if (!candidate || candidate.attempts >= MAX_OTP_ATTEMPTS) {
+        return res.status(400).json({ error: invalidMsg });
+      }
+
+      const submittedHash = sha256Hex(rawOtp);
+      if (!timingSafeHexEqual(submittedHash, candidate.otpHash)) {
+        const nextAttempts = candidate.attempts + 1;
+        await PasswordReset.updateOne(
+          { _id: candidate._id },
+          {
+            $inc: { attempts: 1 },
+            ...(nextAttempts >= MAX_OTP_ATTEMPTS ? { $set: { usedAt: now } } : {})
+          }
+        );
+        return res.status(400).json({ error: invalidMsg });
+      }
+
+      matchedReset = await PasswordReset.findOneAndUpdate(
+        {
+          _id: candidate._id,
+          usedAt: null,
+          expiresAt: { $gt: now },
+          attempts: { $lt: MAX_OTP_ATTEMPTS }
+        },
+        { $set: { usedAt: now } },
+        { new: false }
+      );
+    }
+
+    if (!matchedReset) {
+      return res.status(400).json({ error: invalidMsg });
+    }
+
+    const passwordHash = await bcrypt.hash(newPassword, 12);
+    const updatedUser = await User.findByIdAndUpdate(
+      matchedReset.userId,
+      { $set: { passwordHash, passwordChangedAt: now } },
+      { new: true }
+    );
+
+    if (!updatedUser) {
+      return res.status(400).json({ error: invalidMsg });
+    }
+
+    // Ensure no other reset tokens remain active for this user
+    await PasswordReset.updateMany(
+      { userId: updatedUser._id, usedAt: null },
+      { $set: { usedAt: now } }
+    );
+
+    return res.json({
+      ok: true,
+      message: 'Password reset successful. You can now sign in with your new password.'
+    });
+  } catch (e) {
+    return next(e);
+  }
+});
+
+// ----------------------------------------------------------------------------
+// GET & PUT /api/auth/preferences
+// ----------------------------------------------------------------------------
+router.get('/preferences', auth, async (req, res, next) => {
+  try {
+    const user = await User.findById(req.user.sub).lean();
+    if (!user) return res.status(404).json({ error: 'User not found.' });
+    return res.json({
+      ok: true,
+      emailPreferences: sanitizeEmailPreferences(user.emailPreferences)
+    });
+  } catch (e) {
+    return next(e);
+  }
+});
+
+router.put('/preferences', auth, async (req, res, next) => {
+  try {
+    const body = req.body && typeof req.body === 'object' ? req.body : {};
+    const update = {};
+
+    if (body.notificationsEnabled !== undefined) {
+      update['emailPreferences.notificationsEnabled'] = Boolean(body.notificationsEnabled);
+    }
+    if (body.loginNotifications !== undefined) {
+      update['emailPreferences.loginNotifications'] = Boolean(body.loginNotifications);
+    }
+    if (body.lowStockAlerts !== undefined) {
+      update['emailPreferences.lowStockAlerts'] = Boolean(body.lowStockAlerts);
+    }
+    if (body.expiryReminders !== undefined) {
+      update['emailPreferences.expiryReminders'] = Boolean(body.expiryReminders);
+    }
+    if (body.reminderDays !== undefined) {
+      const days = Number(body.reminderDays);
+      if (![3, 7, 14, 30].includes(days)) {
+        return res.status(400).json({ error: 'reminderDays must be 3, 7, 14, or 30.' });
+      }
+      update['emailPreferences.reminderDays'] = days;
+    }
+
+    const user = await User.findByIdAndUpdate(
+      req.user.sub,
+      { $set: update },
+      { new: true }
+    );
+    if (!user) return res.status(404).json({ error: 'User not found.' });
+
+    return res.json({
+      ok: true,
+      emailPreferences: sanitizeEmailPreferences(user.emailPreferences)
+    });
+  } catch (e) {
+    return next(e);
+  }
+});
 
 // ----------------------------------------------------------------------------
 // PUT /api/auth/profile
 // ----------------------------------------------------------------------------
-// Updates the authenticated user's profile information (name and email).
 router.put('/profile', auth, async (req, res, next) => {
   try {
     const name = String(req.body.name || '').trim();
-    const email = String(req.body.email || '').trim().toLowerCase();
+    const rawEmail = String(req.body.email || '');
+    const email = normalizeEmailAddress(rawEmail);
 
-    // Validate name length and email pattern
-    if (name.length < 2 || name.length > 80 || !/^\S+@\S+\.\S+$/.test(email) || email.length > 254) {
+    if (name.length < 2 || name.length > 80 || !email || !isValidEmailAddress(rawEmail)) {
       return res.status(400).json({ error: 'Enter a valid name (at least 2 characters) and a valid email.' });
     }
 
-    // Ensure the new email is not already claimed by a DIFFERENT user account
     const duplicate = await User.findOne({ email, _id: { $ne: req.user.sub } });
     if (duplicate) {
       return res.status(409).json({ error: 'This email is already in use by another account.' });
     }
 
-    // Update user record in MongoDB and return the updated profile
     const user = await User.findByIdAndUpdate(req.user.sub, { $set: { name, email } }, { new: true });
     if (!user) return res.status(404).json({ error: 'User not found.' });
 
-    res.json({
+    return res.json({
       ok: true,
-      user: { id: user._id, name: user.name, email: user.email, role: user.role }
+      user: formatUserResponse(user)
     });
   } catch (e) {
-    next(e);
+    return next(e);
   }
 });
 

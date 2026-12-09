@@ -11,17 +11,18 @@
     "dev:server": "nodemon server.js",
     "build": "vite build",
     "preview": "vite preview",
-    "test": "npm run check && npm run test:concurrency && npm run test:resilience && npm run test:non-db && npm run test:persistence",
+    "test": "npm run check && npm run test:concurrency && npm run test:resilience && npm run test:non-db && npm run test:persistence && npm run test:email",
     "test:non-db": "node scripts/test-non-db-features.js",
     "test:concurrency": "node scripts/test-batch2-concurrency.js",
     "test:resilience": "node scripts/test-db-resilience.js",
     "test:persistence": "node scripts/test-product-persistence.js",
+    "test:email": "node scripts/test-email-system.js",
     "test:api": "node scripts/qa-api-security-tests.js",
     "test:browser": "node scripts/qa-browser-tests.js",
     "import:products": "node scripts/import-products.js",
     "seed:demo": "node scripts/seed-demo.js",
     "demo:live": "node scripts/live-demo.js",
-    "check": "node --check server.js && node --check server/routes/auth.js && node --check server/routes/products.js && node --check server/routes/uploads.js && node --check server/routes/userData.js && node --check server/routes/shoppingImport.js && node --check server/middleware/auth.js && node --check js/config.js && node --check js/auth.js && node --check js/inventory.js && node --check js/features.js && node --check js/dashboard.js && node --check js/dataset-catalog.js && node --check scripts/import-products.js && node --check scripts/seed-demo.js && node --check scripts/test-non-db-features.js && node --check scripts/test-batch2-concurrency.js && node --check scripts/test-db-resilience.js && node --check scripts/test-product-persistence.js"
+    "check": "node --check server.js && node --check server/routes/auth.js && node --check server/routes/products.js && node --check server/routes/uploads.js && node --check server/routes/userData.js && node --check server/routes/shoppingImport.js && node --check server/routes/email.js && node --check server/middleware/auth.js && node --check server/models/User.js && node --check server/models/PasswordReset.js && node --check server/models/EmailAlertState.js && node --check server/services/emailService.js && node --check server/services/emailTemplates.js && node --check server/services/geolocationService.js && node --check server/services/pantryAlertService.js && node --check js/config.js && node --check js/auth.js && node --check js/inventory.js && node --check js/features.js && node --check js/dashboard.js && node --check js/dataset-catalog.js && node --check scripts/import-products.js && node --check scripts/seed-demo.js && node --check scripts/test-non-db-features.js && node --check scripts/test-batch2-concurrency.js && node --check scripts/test-db-resilience.js && node --check scripts/test-product-persistence.js && node --check scripts/test-email-system.js"
   },
   "dependencies": {
     "axios": "^1.21.1",
@@ -33,7 +34,8 @@
     "jsonwebtoken": "^9.0.2",
     "mongoose": "^8.9.5",
     "multer": "^1.4.5-lts.1",
-    "react-router-dom": "^6.30.6"
+    "react-router-dom": "^6.30.6",
+    "resend": "^6.43.0"
   },
   "devDependencies": {
     "@tailwindcss/vite": "^4.3.5",

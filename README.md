@@ -109,7 +109,7 @@ flowchart TB
 ## 5. Installation and Setup
 
 ### Prerequisites
-- **Node.js** (`v18.17+` or `v20+` LTS recommended; verified in this workspace on `v24.18.0`)
+- **Node.js** (`v22.12+` or `v24` LTS recommended; verified in this workspace on `v24.18.0`)
 - **npm** (`v9+` recommended; verified on `11.16.0`)
 - **MongoDB** (optional for catalog-only offline mode; required for user accounts, cloud sync, and database persistence tests)
 - **Chromium / Microsoft Edge / Google Chrome** (optional; used by Playwright browser QA and interactive demo scripts)
@@ -135,6 +135,13 @@ flowchart TB
 | `TRUST_PROXY` | `false` | Enables Express `trust proxy` (`1`) when set to `'true'` |
 | `EXTERNAL_PRODUCTS_ENABLED` | `true` | Set `'false'` to disable outbound DummyJSON enrichment |
 | `EXTERNAL_PRODUCTS_URL` | `https://dummyjson.com/products?limit=100` | Optional external catalog feed URL |
+| `RESEND_API_KEY` | *(empty)* | Optional server-side Resend API key for email features |
+| `EMAIL_FROM` | `SafeShelf <onboarding@resend.dev>` | Sender address; use a verified sender in production |
+| `APP_URL` | `http://localhost:3000` | Public app URL used in email links |
+| `UPLOAD_DIR` | *(unset)* | Optional absolute directory for uploaded images; use a mounted persistent disk path on Render |
+| `EXPIRY_REMINDER_ENABLED` | `true` | Enables the scheduled pantry reminder scan; coordinated across instances through MongoDB |
+| `EXPIRY_REMINDER_INTERVAL_MINUTES` | `60` | Reminder scan interval, minimum 5 minutes |
+| `GEOLOCATION_TIMEOUT_MS` | `4000` | Optional external geolocation lookup timeout in milliseconds |
 
    Generate a random 32-byte hex `JWT_SECRET`:
    ```bash
@@ -170,12 +177,21 @@ flowchart TB
   ```bash
   npm start
   ```
-  Express automatically serves `dist/` when `dist/index.html` is present (falling back to the repository root if `dist/` has not been built).
+  Express serves `dist/` when `dist/index.html` is present. If the build is missing, API routes remain available and frontend routes return a clear `503`.
 - **Vite Preview (`http://localhost:4173`):**
   ```bash
   npm run preview
   ```
   Previews the `dist/` bundle with the same proxy rules to Express `:3000` (requires backend running on `:3000`).
+
+### Deploying on Render
+[render.yaml](render.yaml) defines a Node web service using `npm ci && npm run build`, `npm start`, and `/api/health`. `autoDeploy` is disabled so connecting the repository does not automatically deploy each push.
+
+Set the prompted `MONGODB_URI`, `JWT_SECRET`, `RESEND_API_KEY`, `EMAIL_FROM`, and `APP_URL` values in Render's environment settings. Use a unique random JWT secret of at least 32 characters and a verified sender address. Render supplies `PORT`; the service also sets `NODE_ENV=production` and `TRUST_PROXY=true`.
+
+The app keeps the existing `/uploads/<filename>` URLs and accepts an optional absolute `UPLOAD_DIR`. For durable images, attach a Render persistent disk and set `UPLOAD_DIR` to its mount path (for example `/var/data/uploads`). The blueprint deliberately does not provision a disk, avoiding an immediate paid resource. Without a persistent disk, uploads remain functional but are stored on the instance's ephemeral filesystem and can disappear after a restart, redeploy, or instance replacement. Existing uploads are not migrated automatically.
+
+Expiry reminders use a MongoDB-backed lease so only one running instance performs each scheduled scan; the lease is renewed during long scans and released on completion. All instances must use the same MongoDB database for this coordination. If MongoDB is unavailable, the reminder scan is skipped. Render's free web service may sleep when idle, so in-process reminder timers are not reliable on that plan; use an always-on instance if scheduled emails must run on time.
 
 ---
 
@@ -184,12 +200,13 @@ flowchart TB
 SafeShelf separates Node-based checks/API suites from browser E2E automation.
 
 ### Node Verification Suites
-- **`npm test`** executes five sequential steps:
+- **`npm test`** executes six sequential steps:
   1. **`npm run check`** — `node --check` syntax validation across `server.js`, `server/**`, `js/**`, and `scripts/**` (note: JSX files under `src/` are compiled by `npm run build` rather than `node --check`).
   2. **`npm run test:concurrency`** (`scripts/test-batch2-concurrency.js`) — In-memory Express + `MockUserData` OCC version checks (`409 Conflict`, `400`, `E11000` race) and `StorageModule`/`AuthModule` logout checks in Node `vm`.
   3. **`npm run test:resilience`** (`scripts/test-db-resilience.js`) — Simulates MongoDB offline fallback (`503` on auth/user-data, `200` on local catalog/categories) and reconnection.
   4. **`npm run test:non-db`** (`scripts/test-non-db-features.js`) — Tests Helmet headers, offline catalog/cache, Multer CSV parsing/errors/`413` row cap, magic-byte image validation, backup schema checks, and form validators without requiring MongoDB.
   5. **`npm run test:persistence`** (`scripts/test-product-persistence.js`) — Runs live `Product` CRUD, `GET /api/products/:id` access control (public dataset vs authenticated owner vs cross-user isolation), and dataset preservation against MongoDB.
+  6. **`npm run test:email`** (`scripts/test-email-system.js`) — Validates email behavior and pantry reminder scheduling against MongoDB with a mocked email transport.
 - **`npm run test:api`** (`scripts/qa-api-security-tests.js`) — Runs API/security checks against a running Express server on `:3000` + MongoDB (health, Helmet, auth validation/409/401, profile updates, OCC 409, `user-data` & `products/:id` multi-tenant isolation, Multer image/CSV rejection & uploads, forged/non-ObjectId JWT rejection).
 
 ### Playwright Browser QA & Demo Scripts
@@ -251,6 +268,7 @@ SafeShelf-main/
 │   ├── shims/                     # React / ReactDOM shims pointing to window globals
 │   └── styles/                    # Tailwind CSS v4 pilot entry (tailwind.css)
 ├── uploads/                       # Runtime user-uploaded images (.gitkeep tracked)
+├── render.yaml                    # Render Node web-service blueprint
 ├── .env.example                   # Environment template
 ├── index.html                     # Root HTML shell mounting #root
 ├── package.json                   # Dependencies and npm scripts

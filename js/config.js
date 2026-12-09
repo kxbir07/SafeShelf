@@ -6,24 +6,10 @@
  *   Central configuration and frontend security sanitizers for SafeShelf.
  *
  * Contents:
- *   1. EMAIL_CONFIG: Client-side credentials for EmailJS to send low-stock alerts.
- *   2. escapeHTML(): Prevents Cross-Site Scripting (XSS) in HTML templates.
- *   3. safeImageURL(): Validates image links to ensure safe rendering.
- *
- * Setup Guide for EmailJS:
- *   1. Register a free account at https://www.emailjs.com/
- *   2. Add an Email Service (e.g. Gmail) to obtain your SERVICE_ID.
- *   3. Create an Email Template to obtain your TEMPLATE_ID.
- *   4. Copy your Public Key from Account Settings.
- *   5. Replace the placeholder values below with your real credentials.
+ *   1. escapeHTML(): Prevents Cross-Site Scripting (XSS) in HTML templates.
+ *   2. safeImageURL(): Validates image links to ensure safe rendering.
  * ============================================================================
  */
-
-const EMAIL_CONFIG = {
-    SERVICE_ID: "YOUR_SERVICE_ID",
-    TEMPLATE_ID: "YOUR_TEMPLATE_ID",
-    PUBLIC_KEY: "YOUR_PUBLIC_KEY"
-};
 
 /**
  * Escapes untrusted user input before inserting it into HTML templates.

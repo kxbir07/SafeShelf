@@ -24,6 +24,7 @@
 const express = require('express');
 const UserData = require('../models/UserData');
 const auth = require('../middleware/auth');
+const { triggerPantryAlertCheckAsync } = require('../services/pantryAlertService');
 
 const router = express.Router();
 
@@ -123,6 +124,7 @@ router.put('/', async (req, res, next) => {
           shoppingList,
           version: 1
         });
+        triggerPantryAlertCheckAsync(req.app, req.user.sub);
         return res.set('Cache-Control', 'no-store').json({
           ok: true,
           version: newDoc.version,
@@ -197,6 +199,11 @@ router.put('/', async (req, res, next) => {
     }
 
     // Successfully saved! Return updated version number to the client
+    const prevInvJson = JSON.stringify(existing.inventory || []);
+    const nextInvJson = JSON.stringify(inventory || []);
+    if (prevInvJson !== nextInvJson) {
+      triggerPantryAlertCheckAsync(req.app, req.user.sub);
+    }
     res.set('Cache-Control', 'no-store').json({
       ok: true,
       version: updatedDoc.version,

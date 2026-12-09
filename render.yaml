@@ -1,0 +1,30 @@
+services:
+  - type: web
+    name: safeshelf
+    runtime: node
+    plan: free
+    autoDeploy: false
+    buildCommand: npm ci && npm run build
+    startCommand: npm start
+    healthCheckPath: /api/health
+    envVars:
+      - key: NODE_VERSION
+        value: "24.18.0"
+      - key: NODE_ENV
+        value: production
+      - key: TRUST_PROXY
+        value: "true"
+      - key: MONGODB_URI
+        sync: false
+      - key: JWT_SECRET
+        sync: false
+      - key: RESEND_API_KEY
+        sync: false
+      - key: EMAIL_FROM
+        sync: false
+      - key: APP_URL
+        sync: false
+      - key: EXPIRY_REMINDER_ENABLED
+        value: "true"
+      - key: EXPIRY_REMINDER_INTERVAL_MINUTES
+        value: "60"

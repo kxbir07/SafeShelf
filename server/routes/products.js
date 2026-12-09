@@ -25,6 +25,7 @@ const Product = require('../models/Product');
 const UserData = require('../models/UserData');
 const auth = require('../middleware/auth');
 const localProducts = require('../../data/products.json');
+const { triggerPantryAlertCheckAsync } = require('../services/pantryAlertService');
 
 const router = express.Router();
 
@@ -356,6 +357,7 @@ async function handleCreateProduct(req, res, next) {
     }
 
     res.status(201).json({ success: true, product: formatted });
+    triggerPantryAlertCheckAsync(req.app, req.user.sub);
   } catch (e) { next(e); }
 }
 
@@ -550,6 +552,8 @@ router.delete('/inventory', auth, async (req, res, next) => {
         updatedAt: updatedUd.updatedAt
       };
     });
+
+    triggerPantryAlertCheckAsync(req.app, req.user.sub);
 
     return res.set('Cache-Control', 'no-store').json({
       success: true,
@@ -749,6 +753,8 @@ router.put('/inventory', auth, async (req, res, next) => {
       };
     });
 
+    triggerPantryAlertCheckAsync(req.app, req.user.sub);
+
     return res.set('Cache-Control', 'no-store').json({
       success: true,
       ok: true,
@@ -907,6 +913,7 @@ async function handleUpdateProduct(req, res, next) {
     }
 
     res.json({ success: true, product: formatted });
+    triggerPantryAlertCheckAsync(req.app, req.user.sub);
   } catch (e) { next(e); }
 }
 
@@ -953,6 +960,7 @@ async function handleDeleteProduct(req, res, next) {
     }
 
     res.json({ success: true, message: 'Product deleted successfully.' });
+    triggerPantryAlertCheckAsync(req.app, req.user.sub);
   } catch (e) { next(e); }
 }
 

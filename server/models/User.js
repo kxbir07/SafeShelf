@@ -40,6 +40,25 @@ const UserSchema = new mongoose.Schema({
     type: String,
     enum: ['user', 'admin'],
     default: 'user'
+  },
+  emailPreferences: {
+    notificationsEnabled: { type: Boolean, default: true },
+    reminderDays: { type: Number, enum: [3, 7, 14, 30], default: 7 },
+    loginNotifications: { type: Boolean, default: true },
+    lowStockAlerts: { type: Boolean, default: true },
+    expiryReminders: { type: Boolean, default: true }
+  },
+  lastLoginNotificationAt: {
+    type: Date,
+    default: null
+  },
+  lastLoginMeta: {
+    type: String,
+    default: ''
+  },
+  passwordChangedAt: {
+    type: Date,
+    default: null
   }
 }, {
   timestamps: true // Automatically adds createdAt and updatedAt timestamps
