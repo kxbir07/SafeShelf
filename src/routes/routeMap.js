@@ -13,7 +13,8 @@ export const ROUTE_PATHS = {
   analytics: '/analytics',
   notifications: '/notifications',
   profile: '/settings',
-  login: '/login'
+  login: '/login',
+  resetPassword: '/reset-password'
 };
 
 const PATH_TO_VIEW = {

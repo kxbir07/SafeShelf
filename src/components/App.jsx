@@ -58,7 +58,8 @@ export function SafeShelfApp() {
     toasts,
     pushToast,
     setAuthenticatedUser,
-    updatePrefs
+    updatePrefs,
+    refreshPrefsFromServer
   } = useAppContext();
 
   const [productsList, setProductsList] = React.useState(() => StorageModule.loadProducts());
@@ -169,10 +170,11 @@ export function SafeShelfApp() {
         ShoppingListModule.syncShoppingList(loaded);
         setShoppingList(ShoppingListModule.getShoppingList());
       }
+      await refreshPrefsFromServer();
     } finally {
       setInitialSyncing(false);
     }
-  }, []);
+  }, [refreshPrefsFromServer]);
 
   React.useEffect(() => {
     if (user) {
@@ -564,6 +566,28 @@ export function SafeShelfApp() {
               <ToastContainer toasts={toasts} />
             </>
           )
+        }
+      />
+
+      <Route
+        path={ROUTE_PATHS.resetPassword}
+        element={
+          <>
+            <LoginView
+              initialMode="reset"
+              initialResetToken={searchParams.get('token') || ''}
+              onAuthenticated={(loggedInUser) => {
+                setAuthenticatedUser(loggedInUser);
+                const loaded = StorageModule.loadProducts();
+                products = loaded;
+                setProductsList(loaded);
+                ShoppingListModule.syncShoppingList(loaded);
+                setShoppingList(ShoppingListModule.getShoppingList());
+                navigate(ROUTE_PATHS.dashboard, { replace: true });
+              }}
+            />
+            <ToastContainer toasts={toasts} />
+          </>
         }
       />
 

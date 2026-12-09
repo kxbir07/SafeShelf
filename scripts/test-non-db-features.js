@@ -19,6 +19,11 @@ const crypto = require('crypto');
 const jwt = require('jsonwebtoken');
 const mongoose = require('mongoose');
 const { app } = require('../server');
+const {
+  tryAcquireSchedulerLease,
+  releaseSchedulerLease
+} = require('../server/services/pantryAlertService');
+const uploadDir = path.resolve(process.env.UPLOAD_DIR || path.join(__dirname, '..', 'uploads'));
 
 async function runNonDbTests() {
   console.log('====================================================');
@@ -52,6 +57,41 @@ async function runNonDbTests() {
 
   try {
     // -------------------------------------------------------------------------
+    // 0. Scheduler Lease Coordination
+    // -------------------------------------------------------------------------
+    {
+      let heldLease = null;
+      const lockCollection = {
+        async findOneAndUpdate(filter, update) {
+          if (heldLease && heldLease.leaseUntil > filter.leaseUntil.$lte) {
+            const duplicate = new Error('Duplicate scheduler lease');
+            duplicate.code = 11000;
+            throw duplicate;
+          }
+          heldLease = { _id: filter._id, ...update.$set };
+          return heldLease;
+        },
+        async deleteOne(filter) {
+          if (heldLease && heldLease.ownerId === filter.ownerId) {
+            heldLease = null;
+            return { deletedCount: 1 };
+          }
+          return { deletedCount: 0 };
+        }
+      };
+      const firstAcquired = await tryAcquireSchedulerLease('instance-one', lockCollection);
+      const secondAcquired = await tryAcquireSchedulerLease('instance-two', lockCollection);
+      await releaseSchedulerLease('instance-one', lockCollection);
+      const acquiredAfterRelease = await tryAcquireSchedulerLease('instance-two', lockCollection);
+      record(
+        'Scheduler Coordination',
+        'Allows only one application instance to hold the reminder lease',
+        firstAcquired && !secondAcquired && acquiredAfterRelease
+      );
+      await releaseSchedulerLease('instance-two', lockCollection);
+    }
+
+    // -------------------------------------------------------------------------
     // 1. Health & Security Headers
     // -------------------------------------------------------------------------
     {
@@ -62,6 +102,15 @@ async function runNonDbTests() {
         'Health endpoint reports offline database and local fallback',
         res.status === 200 && data.status === 'ok' && data.database === 'offline' && data.fallback === 'local dataset',
         `status=${res.status}, db=${data.database}`
+      );
+
+      const frontendRes = await fetch(`${baseUrl}/`);
+      const frontendHtml = await frontendRes.text();
+      record(
+        'Security & Health',
+        'Express serves the generated production frontend',
+        frontendRes.status === 200 && /<script[^>]+src="\/assets\/[^"]+\.js"/.test(frontendHtml),
+        `status=${frontendRes.status}`
       );
 
       const nosniff = res.headers.get('x-content-type-options');
@@ -284,8 +333,21 @@ async function runNonDbTests() {
       record(
         'Image Uploads',
         'Valid PNG image uploaded with 201 Created and secure filename',
-        pngRes.status === 201 && pngData.url && pngData.url.startsWith('/uploads/'),
+        pngRes.status === 201 &&
+        pngData.url &&
+        pngData.url.startsWith('/uploads/') &&
+        pngData.filename &&
+        fs.existsSync(path.join(uploadDir, pngData.filename)),
         `url=${pngData.url}`
+      );
+      const servedPng = pngData.url
+        ? await fetch(`${baseUrl}${pngData.url}`)
+        : { status: 0 };
+      record(
+        'Image Uploads',
+        'Uploaded image remains available at its existing public URL',
+        servedPng.status === 200,
+        `status=${servedPng.status}`
       );
 
       // B. Valid JPEG with magic bytes (FF D8 FF)
@@ -305,7 +367,11 @@ async function runNonDbTests() {
       record(
         'Image Uploads',
         'Valid JPEG image uploaded with 201 Created',
-        jpgRes.status === 201 && jpgData.url && jpgData.url.startsWith('/uploads/'),
+        jpgRes.status === 201 &&
+        jpgData.url &&
+        jpgData.url.startsWith('/uploads/') &&
+        jpgData.filename &&
+        fs.existsSync(path.join(uploadDir, jpgData.filename)),
         `url=${jpgData.url}`
       );
 
@@ -430,7 +496,7 @@ async function runNonDbTests() {
     // Clean up any test uploads created during execution
     for (const file of createdUploadFiles) {
       try {
-        fs.unlinkSync(path.join(__dirname, '..', 'uploads', file));
+        fs.unlinkSync(path.join(uploadDir, file));
       } catch (_) {}
     }
     // Close ephemeral server

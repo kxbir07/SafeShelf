@@ -6,9 +6,10 @@
  * using the existing global React 18 runtime and classic global modules.
  * ============================================================================ */
 
-/* global React, DashboardModule, ShoppingListModule, EmailModule, CatalogStore, SessionModule, showNotification, isValidEmail */
+/* global React, DashboardModule, ShoppingListModule, StorageModule, CatalogStore, SessionModule, showNotification, isValidEmail */
 
 import { useAppContext } from '../../context/AppContext.jsx';
+import { apiClient, AUTH_TOKEN_KEY, getApiErrorMessage } from '../../services/api.js';
 import {
   ProductVisual,
   StatusPill,
@@ -164,6 +165,7 @@ export function ShoppingView({
   onClearPurchased,
   onImportItems
 }) {
+  const { user, pushToast } = useAppContext();
   const [statusFilter, setStatusFilter] = React.useState('all'); // 'all' | 'pending' | 'purchased'
   const [categoryFilter, setCategoryFilter] = React.useState('All Categories');
   const [quickName, setQuickName] = React.useState('');
@@ -172,6 +174,11 @@ export function ShoppingView({
   const [csvPreview, setCsvPreview] = React.useState(null);
   const [csvLoading, setCsvLoading] = React.useState(false);
   const [csvError, setCsvError] = React.useState('');
+  const [emailModalOpen, setEmailModalOpen] = React.useState(false);
+  const [recipientEmail, setRecipientEmail] = React.useState((user && user.email) || '');
+  const [includePurchased, setIncludePurchased] = React.useState(false);
+  const [emailSending, setEmailSending] = React.useState(false);
+  const [emailFeedback, setEmailFeedback] = React.useState({ text: '', tone: 'g' });
   const csvInputRef = React.useRef(null);
 
   const pendingCount = shoppingList.filter((i) => !i.purchased).length;
@@ -262,6 +269,70 @@ export function ShoppingView({
 
   function handlePrint() {
     ShoppingListModule.exportShoppingListPDF();
+  }
+
+  function handleOpenEmailModal() {
+    if (shoppingList.length === 0) {
+      pushToast('Your shopping list is empty. Add items before emailing.', 'warning');
+      return;
+    }
+    setRecipientEmail((user && user.email) || '');
+    setIncludePurchased(pendingCount === 0 && shoppingList.length > 0);
+    setEmailFeedback({ text: '', tone: 'g' });
+    setEmailModalOpen(true);
+  }
+
+  async function handleSendShoppingEmail(e) {
+    e.preventDefault();
+    setEmailFeedback({ text: '', tone: 'g' });
+    const cleanRecipient = recipientEmail.trim();
+    if (!cleanRecipient || !isValidEmail(cleanRecipient)) {
+      setEmailFeedback({ text: 'Please enter a valid recipient email address.', tone: 'r' });
+      return;
+    }
+    const token = localStorage.getItem(AUTH_TOKEN_KEY);
+    if (!token) {
+      setEmailFeedback({ text: 'Please sign in to send shopping list emails.', tone: 'r' });
+      return;
+    }
+    const itemsCount = includePurchased ? shoppingList.length : pendingCount;
+    if (itemsCount === 0) {
+      setEmailFeedback({ text: 'No pending items to send. Enable "Include purchased items" or add items.', tone: 'a' });
+      return;
+    }
+
+    setEmailSending(true);
+    try {
+      // Wait for any in-flight shopping list save to finish, then ensure latest data is synced to MongoDB
+      if (typeof StorageModule !== 'undefined' && StorageModule) {
+        const waitStart = Date.now();
+        while (StorageModule.isSyncing && Date.now() - waitStart < 4000) {
+          await new Promise((resolve) => setTimeout(resolve, 60));
+        }
+        if (StorageModule.syncState !== 'saved') {
+          const syncRes = await StorageModule.syncToServer(StorageModule.loadProducts(), shoppingList);
+          if (syncRes && !syncRes.ok && (syncRes.status === 'offline' || syncRes.status === 'conflict')) {
+            const syncErr = syncRes.reason || 'Could not sync your latest shopping list to the server.';
+            setEmailFeedback({ text: syncErr, tone: 'r' });
+            pushToast(syncErr, 'error');
+            return;
+          }
+        }
+      }
+      const { data } = await apiClient.post('/api/email/shopping-list', {
+        recipientEmail: cleanRecipient,
+        includePurchased
+      });
+      const msg = (data && data.message) || `Shopping list emailed to ${cleanRecipient}.`;
+      setEmailFeedback({ text: msg, tone: 'g' });
+      pushToast(msg, 'success');
+    } catch (err) {
+      const errMsg = getApiErrorMessage(err, 'Unable to send shopping list email right now.');
+      setEmailFeedback({ text: errMsg, tone: 'r' });
+      pushToast(errMsg, 'error');
+    } finally {
+      setEmailSending(false);
+    }
   }
 
   function reasonBadge(item) {
@@ -443,7 +514,7 @@ export function ShoppingView({
                 type="button"
                 id="emailLowStockBtn"
                 className="act"
-                onClick={() => EmailModule.sendLowStockEmail()}
+                onClick={handleOpenEmailModal}
               >
                 Email list
               </button>
@@ -495,6 +566,100 @@ export function ShoppingView({
           ) : null}
         </div>
       </div>
+
+      {emailModalOpen ? (
+        <div
+          id="emailShoppingModalBackdrop"
+          className="ss-backdrop show"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="emailShoppingModalTitle"
+          onClick={(e) => { if (e.target.id === 'emailShoppingModalBackdrop' && !emailSending) setEmailModalOpen(false); }}
+        >
+          <div className="ss-modal-card" style={{ maxWidth: 480 }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 12 }}>
+              <div>
+                <div className="eb">Shopping list</div>
+                <h2 id="emailShoppingModalTitle" className="t1" style={{ fontSize: 32, marginBottom: 8 }}>
+                  Email <i style={{ color: '#D8452B' }}>list</i>
+                </h2>
+              </div>
+              <button
+                type="button"
+                className="act act-sm"
+                aria-label="Close email dialog"
+                disabled={emailSending}
+                onClick={() => setEmailModalOpen(false)}
+              >
+                ✕
+              </button>
+            </div>
+            <div className="mu" style={{ marginBottom: 16 }}>
+              {`Send your latest shopping list (${includePurchased ? shoppingList.length : pendingCount} item${(includePurchased ? shoppingList.length : pendingCount) === 1 ? '' : 's'}) cleanly formatted via email.`}
+            </div>
+            <form id="emailShoppingListForm" onSubmit={handleSendShoppingEmail} noValidate style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+              <div>
+                <label className="mu" htmlFor="shoppingRecipientEmail">Recipient email</label>
+                <input
+                  id="shoppingRecipientEmail"
+                  type="email"
+                  className="in"
+                  style={{ width: '100%', marginTop: 6 }}
+                  placeholder="name@example.com"
+                  value={recipientEmail}
+                  onChange={(e) => { setRecipientEmail(e.target.value); setEmailFeedback({ text: '', tone: 'g' }); }}
+                  required
+                />
+                {user && user.email && recipientEmail.trim().toLowerCase() !== user.email.toLowerCase() ? (
+                  <button
+                    type="button"
+                    className="act act-sm"
+                    style={{ marginTop: 8 }}
+                    onClick={() => setRecipientEmail(user.email)}
+                  >
+                    Use my email ({user.email})
+                  </button>
+                ) : null}
+              </div>
+
+              <label style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 13.5, cursor: 'pointer' }}>
+                <input
+                  id="emailIncludePurchased"
+                  type="checkbox"
+                  checked={includePurchased}
+                  onChange={(e) => setIncludePurchased(e.target.checked)}
+                />
+                <span>Include purchased items ({purchasedCount})</span>
+              </label>
+
+              {emailFeedback.text ? (
+                <div id="emailShoppingFeedback">
+                  <StatusPill tone={emailFeedback.tone} label={emailFeedback.text} />
+                </div>
+              ) : null}
+
+              <div className="fl" style={{ justifyContent: 'flex-end', marginTop: 4 }}>
+                <button
+                  type="button"
+                  className="act"
+                  disabled={emailSending}
+                  onClick={() => setEmailModalOpen(false)}
+                >
+                  Close
+                </button>
+                <button
+                  type="submit"
+                  id="sendShoppingEmailConfirmBtn"
+                  className="pr"
+                  disabled={emailSending}
+                >
+                  {emailSending ? 'Sending…' : 'Send email'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      ) : null}
     </section>
   );
 }
@@ -943,7 +1108,10 @@ export function SettingsView({
     updatePrefs,
     logout,
     notificationsEnabled: notifsEnabled,
-    reminderDays
+    reminderDays,
+    loginNotifications,
+    lowStockAlerts,
+    expiryReminders
   } = useAppContext();
   const [name, setName] = React.useState((user && user.name) || '');
   const [email, setEmail] = React.useState((user && user.email) || '');
@@ -1054,6 +1222,48 @@ export function SettingsView({
                   aria-pressed={notifsEnabled}
                 >
                   <StatusPill tone={notifsEnabled ? 'g' : 'm'} label={notifsEnabled ? 'On' : 'Off'} />
+                </button>
+              </div>
+            </div>
+            <div className="rw">
+              <div>Expiry reminder emails</div>
+              <div style={{ textAlign: 'right' }}>
+                <button
+                  type="button"
+                  id="prefExpiryEmailBtn"
+                  style={{ border: 0, background: 'transparent', padding: '6px 0', minHeight: 40, display: 'inline-flex', alignItems: 'center' }}
+                  onClick={() => updatePrefs({ expiryReminders: !expiryReminders })}
+                  aria-pressed={expiryReminders}
+                >
+                  <StatusPill tone={expiryReminders ? 'g' : 'm'} label={expiryReminders ? 'On' : 'Off'} />
+                </button>
+              </div>
+            </div>
+            <div className="rw">
+              <div>Low &amp; out-of-stock emails</div>
+              <div style={{ textAlign: 'right' }}>
+                <button
+                  type="button"
+                  id="prefStockEmailBtn"
+                  style={{ border: 0, background: 'transparent', padding: '6px 0', minHeight: 40, display: 'inline-flex', alignItems: 'center' }}
+                  onClick={() => updatePrefs({ lowStockAlerts: !lowStockAlerts })}
+                  aria-pressed={lowStockAlerts}
+                >
+                  <StatusPill tone={lowStockAlerts ? 'g' : 'm'} label={lowStockAlerts ? 'On' : 'Off'} />
+                </button>
+              </div>
+            </div>
+            <div className="rw">
+              <div>Login security emails</div>
+              <div style={{ textAlign: 'right' }}>
+                <button
+                  type="button"
+                  id="prefLoginEmailBtn"
+                  style={{ border: 0, background: 'transparent', padding: '6px 0', minHeight: 40, display: 'inline-flex', alignItems: 'center' }}
+                  onClick={() => updatePrefs({ loginNotifications: !loginNotifications })}
+                  aria-pressed={loginNotifications}
+                >
+                  <StatusPill tone={loginNotifications ? 'g' : 'm'} label={loginNotifications ? 'On' : 'Off'} />
                 </button>
               </div>
             </div>

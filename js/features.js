@@ -8,7 +8,7 @@
  *        search, category classification, and offline fallback.
  *     2. ShoppingListModule: Automated grocery list engine with low-stock
  *        auto-detection, manual additions, and purchase state tracking.
- *     3. EmailModule: Client-side email notifications via EmailJS SDK for low-stock alerts.
+ *     3. EmailModule: Server-backed shopping list email delivery via /api/email.
  * ============================================================================
  */
 
@@ -1040,23 +1040,13 @@
     }
   };
 
-  // ==========================================
-  // EMAIL NOTIFICATION MODULE (EmailJS API)
-// ============================================================================
-// EMAIL NOTIFICATION MODULE (EmailModule)
-// ----------------------------------------------------------------------------
-// Purpose:
-//   Sends low-stock household inventory alerts directly to the user's email
-//   using the client-side EmailJS browser SDK.
-//
-// How it works:
-//   1. Verifies the user is logged in with a valid email address.
-//   2. Checks whether EmailJS credentials are configured (or warns if placeholders).
-//   3. Gathers all items marked "Low Stock" or "Out of Stock".
-//   4. Calls `emailjs.send()` with formatted HTML/text template variables.
-// ============================================================================
+  // ============================================================================
+  // EMAIL NOTIFICATION MODULE (Server-Backed Resend API)
+  // ----------------------------------------------------------------------------
+  // Sends shopping list emails securely through the authenticated backend
+  // endpoint `/api/email/shopping-list` (powered by Resend).
+  // ============================================================================
   const EmailModule = {
-    // Builds the list of low-stock / out-of-stock items to email
     getLowStockItemsForEmail() {
       return products
         .filter(p => StorageModule.isOutOfStock(p.quantity) || StorageModule.isLowStock(p.quantity, ShoppingListModule.LOW_STOCK_THRESHOLD))
@@ -1068,83 +1058,52 @@
         }));
     },
 
-    async sendLowStockEmail() {
-      const btn = document.getElementById('emailLowStockBtn');
-      if (!AuthModule.currentUser) {
-        showNotification('⚠️ Please log in to send low-stock email notifications.', 'warning');
-        return;
+    async sendShoppingListEmail(recipientEmail, includePurchased = false) {
+      const token = localStorage.getItem('safeshelf_auth_token');
+      if (!AuthModule.currentUser || !token) {
+        const msg = 'Please sign in to email your shopping list.';
+        showNotification(msg, 'warning');
+        return { ok: false, error: msg };
       }
 
-      const recipientEmail = AuthModule.currentUser.email ? AuthModule.currentUser.email.trim() : '';
-      if (!recipientEmail || !isValidEmail(recipientEmail)) {
-        showNotification('⚠️ Please update your profile with a valid email address first.', 'warning');
-        return;
-      }
-
-      // 1. Check for placeholder or missing EmailJS configuration
-      if (
-        typeof EMAIL_CONFIG === 'undefined' ||
-        !EMAIL_CONFIG.SERVICE_ID ||
-        !EMAIL_CONFIG.TEMPLATE_ID ||
-        !EMAIL_CONFIG.PUBLIC_KEY ||
-        EMAIL_CONFIG.SERVICE_ID.includes('YOUR_') ||
-        EMAIL_CONFIG.TEMPLATE_ID.includes('YOUR_') ||
-        EMAIL_CONFIG.PUBLIC_KEY.includes('YOUR_')
-      ) {
-        showNotification('⚠️ EmailJS is not configured yet. Please add your Service ID, Template ID, and Public Key in js/config.js.', 'warning');
-        console.warn('SafeShelf EmailJS Setup Required: Update EMAIL_CONFIG in js/config.js with your EmailJS credentials.');
-        return;
-      }
-
-      // 2. Check for low stock items
-      const items = this.getLowStockItemsForEmail();
-      if (items.length === 0) {
-        showNotification('✓ Nothing is low or out of stock right now — no email needed.', 'info');
-        return;
-      }
-
-      // 3. Format low-stock items text block
-      const formattedItems = items.map((item, index) => 
-        `${index + 1}. ${escapeHTML(item.name)}\n   Category: ${escapeHTML(item.category)}\n   Current Quantity: ${escapeHTML(item.quantity)}\n   Status: ${item.status}`
-      ).join('\n\n');
-
-      const templateParams = {
-        to_name: AuthModule.currentUser.name || 'SafeShelf User',
-        to_email: recipientEmail,
-        item_count: items.length,
-        low_stock_items: formattedItems,
-        app_name: 'SafeShelf'
-      };
-
-      const originalText = btn ? btn.innerHTML : '';
-      if (btn) {
-        btn.disabled = true;
-        btn.innerHTML = '<span>⏳</span> Sending Email...';
+      const targetEmail = (recipientEmail || AuthModule.currentUser.email || '').trim();
+      if (!targetEmail || !isValidEmail(targetEmail)) {
+        const msg = 'Please enter a valid recipient email address.';
+        showNotification(msg, 'warning');
+        return { ok: false, error: msg };
       }
 
       try {
-        // Initialize EmailJS with Public Key if SDK is loaded
-        if (typeof emailjs !== 'undefined' && emailjs.init) {
-          emailjs.init(EMAIL_CONFIG.PUBLIC_KEY);
+        if (typeof StorageModule !== 'undefined' && StorageModule.syncState !== 'saved') {
+          await StorageModule.syncToServer(StorageModule.loadProducts(), ShoppingListModule.getShoppingList());
         }
-
-        const result = await emailjs.send(
-          EMAIL_CONFIG.SERVICE_ID,
-          EMAIL_CONFIG.TEMPLATE_ID,
-          templateParams
-        );
-
-        console.log('EmailJS response:', result);
-        showNotification(`✓ Low-stock notification emailed to ${recipientEmail}.`, 'success');
+        const res = await fetch('/api/email/shopping-list', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${token}`
+          },
+          body: JSON.stringify({
+            recipientEmail: targetEmail,
+            includePurchased: Boolean(includePurchased)
+          })
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) {
+          const errMsg = data.error || 'Unable to email shopping list right now.';
+          showNotification(errMsg, 'warning');
+          return { ok: false, error: errMsg };
+        }
+        showNotification(data.message || `Shopping list emailed to ${targetEmail}.`, 'success');
+        return { ok: true, ...data };
       } catch (err) {
-        console.error('EmailJS error:', err);
-        const errorText = err && (err.text || err.message) ? (err.text || err.message) : 'Check EmailJS credentials.';
-        showNotification(`⚠️ Failed to send email: ${errorText}`, 'warning');
-      } finally {
-        if (btn) {
-          btn.disabled = false;
-          btn.innerHTML = originalText;
-        }
+        const msg = 'Network error while emailing your shopping list.';
+        showNotification(msg, 'warning');
+        return { ok: false, error: msg };
       }
+    },
+
+    async sendLowStockEmail() {
+      return this.sendShoppingListEmail(AuthModule.currentUser && AuthModule.currentUser.email, false);
     }
   };

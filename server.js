@@ -35,6 +35,8 @@ const productRoutes = require('./server/routes/products');
 const uploadRoutes = require('./server/routes/uploads');
 const userDataRoutes = require('./server/routes/userData');
 const shoppingImportRoutes = require('./server/routes/shoppingImport');
+const emailRoutes = require('./server/routes/email');
+const { startExpiryReminderScheduler } = require('./server/services/pantryAlertService');
 
 // Initialize the Express application
 const app = express();
@@ -48,7 +50,8 @@ const isProduction = process.env.NODE_ENV === 'production';
 // SafeShelf uses JSON Web Tokens (JWT) for user authentication.
 // For security, the secret key must be at least 32 characters long and not a placeholder.
 const jwtSecret = process.env.JWT_SECRET || '';
-const validSecret = jwtSecret.length >= 32 && !/replace-with|change-me|your-secret/i.test(jwtSecret);
+const validSecret = jwtSecret.length >= 32 &&
+  !/replace-with|change-me|your-secret|generate-a-unique-random-secret|placeholder/i.test(jwtSecret);
 
 // In production, block startup if secret is missing or insecure
 if (!validSecret && isProduction) {
@@ -80,9 +83,9 @@ app.use(helmet({
       frameAncestors: ["'self'"],
       imgSrc: ["'self'", 'data:', 'https:'],
       styleSrc: ["'self'", "'unsafe-inline'", 'https:'],
-      scriptSrc: ["'self'", "'unsafe-inline'", 'https://cdn.jsdelivr.net'],
+      scriptSrc: ["'self'", "'unsafe-inline'"],
       scriptSrcAttr: ["'unsafe-inline'"],
-      connectSrc: ["'self'", 'https://dummyjson.com', 'https://api.emailjs.com'],
+      connectSrc: ["'self'", 'https://dummyjson.com'],
       upgradeInsecureRequests: isProduction ? [] : null
     }
   }
@@ -127,11 +130,15 @@ app.use('/api/shopping-import', shoppingImportRoutes);
 // User image upload endpoint with magic-byte validation
 app.use('/api/uploads', uploadRoutes);
 
+// Server-side Resend email endpoints (shopping list, email status)
+app.use('/api/email', emailRoutes);
+
 // ----------------------------------------------------------------------------
 // Static File Serving
 // ----------------------------------------------------------------------------
 // Serve uploaded images safely with nosniff headers and dotfiles disabled
-app.use('/uploads', express.static(path.join(__dirname, 'uploads'), {
+const uploadDir = path.resolve(process.env.UPLOAD_DIR || path.join(__dirname, 'uploads'));
+app.use('/uploads', express.static(uploadDir, {
   fallthrough: false,
   dotfiles: 'deny',
   index: false,
@@ -267,7 +274,13 @@ async function start() {
   });
 
   // Start listening for incoming HTTP connections
-  app.listen(port, () => console.log(`SafeShelf running at http://localhost:${port}`));
+  app.listen(port, () => {
+    console.log(`SafeShelf running at http://localhost:${port}`);
+    if (isProduction && !process.env.UPLOAD_DIR) {
+      console.warn('UPLOAD_DIR is unset; uploaded images use the app filesystem and may not survive redeploys or restarts.');
+    }
+    startExpiryReminderScheduler(app);
+  });
 }
 
 // Start automatically if run directly via `node server.js`

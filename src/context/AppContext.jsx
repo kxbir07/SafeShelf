@@ -131,8 +131,41 @@ export function AppProvider({ children }) {
       localStorage.setItem(AuthModule.CURRENT_USER_KEY, JSON.stringify(updatedUser));
     }
     setUser(updatedUser);
+
+    const token = localStorage.getItem(AUTH_TOKEN_KEY);
+    if (token) {
+      const prefKeys = ['notificationsEnabled', 'reminderDays', 'loginNotifications', 'lowStockAlerts', 'expiryReminders'];
+      const serverPatch = {};
+      prefKeys.forEach((k) => {
+        if (patch[k] !== undefined) serverPatch[k] = patch[k];
+      });
+      if (Object.keys(serverPatch).length > 0) {
+        apiClient.put('/api/auth/preferences', serverPatch).catch((err) => {
+          console.warn('Could not sync email preferences to server:', err.message);
+        });
+      }
+    }
+
     pushToast('Preferences updated.', 'success');
   }, [user, pushToast]);
+
+  const refreshPrefsFromServer = useCallback(async () => {
+    const token = localStorage.getItem(AUTH_TOKEN_KEY);
+    if (!token) return;
+    try {
+      const { data } = await apiClient.get('/api/auth/preferences');
+      if (data && data.emailPreferences) {
+        const base = readStoredUser();
+        if (!base) return;
+        const updatedUser = { ...base, ...data.emailPreferences };
+        if (typeof AuthModule !== 'undefined' && AuthModule) {
+          AuthModule.currentUser = updatedUser;
+          localStorage.setItem(AuthModule.CURRENT_USER_KEY, JSON.stringify(updatedUser));
+        }
+        setUser(updatedUser);
+      }
+    } catch (_) {}
+  }, []);
 
   const logout = useCallback(() => {
     const performLogout = () => {
@@ -154,12 +187,18 @@ export function AppProvider({ children }) {
 
   const notificationsEnabled = !user || user.notificationsEnabled !== false;
   const reminderDays = (user && user.reminderDays) || 7;
+  const loginNotifications = !user || user.loginNotifications !== false;
+  const lowStockAlerts = !user || user.lowStockAlerts !== false;
+  const expiryReminders = !user || user.expiryReminders !== false;
 
   const value = useMemo(() => ({
     user,
     isAuthenticated: Boolean(user),
     notificationsEnabled,
     reminderDays,
+    loginNotifications,
+    lowStockAlerts,
+    expiryReminders,
     syncState,
     syncDetail,
     toasts,
@@ -167,11 +206,15 @@ export function AppProvider({ children }) {
     setAuthenticatedUser,
     updateProfile,
     updatePrefs,
+    refreshPrefsFromServer,
     logout
   }), [
     user,
     notificationsEnabled,
     reminderDays,
+    loginNotifications,
+    lowStockAlerts,
+    expiryReminders,
     syncState,
     syncDetail,
     toasts,
@@ -179,6 +222,7 @@ export function AppProvider({ children }) {
     setAuthenticatedUser,
     updateProfile,
     updatePrefs,
+    refreshPrefsFromServer,
     logout
   ]);
 

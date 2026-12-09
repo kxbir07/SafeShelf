@@ -29,7 +29,7 @@ const auth = require('../middleware/auth');
 const router = express.Router();
 
 // Destination directory for saved user uploads
-const UPLOAD_DIR = path.join(__dirname, '../../uploads');
+const UPLOAD_DIR = path.resolve(process.env.UPLOAD_DIR || path.join(__dirname, '../../uploads'));
 
 // File size constraint: 5 Megabytes in bytes
 const MAX_BYTES = 5 * 1024 * 1024;
