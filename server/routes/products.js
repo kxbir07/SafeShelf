@@ -106,6 +106,119 @@ async function externalProducts() {
   }
 }
 
+function isValidOptionalDate(value) {
+  if (!value) return true;
+  if (value.length > 40) return false;
+  const isoDateOnly = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
+  if (isoDateOnly) {
+    const year = Number(isoDateOnly[1]);
+    const month = Number(isoDateOnly[2]);
+    const day = Number(isoDateOnly[3]);
+    const dt = new Date(year, month - 1, day);
+    return dt.getFullYear() === year && dt.getMonth() === month - 1 && dt.getDate() === day;
+  }
+  return !Number.isNaN(Date.parse(value));
+}
+
+function isValidQuantity(value) {
+  return Boolean(value) && value.length <= 60 && !value.startsWith('-') && /[a-zA-Z0-9]/.test(value);
+}
+
+function sanitizeProductImageUrl(value) {
+  const raw = String(value == null ? '' : value).trim();
+  if (!raw) return '';
+  if (raw.length > 500 || /[\u0000-\u001F\u007F]/.test(raw)) return null;
+  if (/^(\.\.?\/|\/)?(dataset_assets|uploads)\/[a-zA-Z0-9_.-]+\.(?:png|jpe?g|webp|gif|svg)$/i.test(raw)) {
+    return raw;
+  }
+  try {
+    const parsed = new URL(raw);
+    if (parsed.protocol === 'https:' && !parsed.username && !parsed.password) {
+      return parsed.href;
+    }
+  } catch (_) {}
+  return null;
+}
+
+/**
+ * Validates and normalizes product payload fields for create and update requests.
+ *
+ * @param {Object} body - Incoming request body.
+ * @param {{ isCreate?: boolean }} options - Validation mode options.
+ * @returns {{ error?: string, fields?: Object }} Either a validation error or sanitized fields.
+ */
+function validateProductInput(body, { isCreate = false } = {}) {
+  const source = body && typeof body === 'object' && !Array.isArray(body) ? body : {};
+  const fields = {};
+
+  if (isCreate || source.name !== undefined) {
+    const name = String(source.name || '').trim();
+    if (!name) return { error: isCreate ? 'Product name is required.' : 'Product name cannot be empty.' };
+    if (name.length > 100) return { error: 'Product name must not exceed 100 characters.' };
+    fields.name = name;
+    fields.normalizedName = norm(name);
+  }
+
+  if (isCreate || source.category !== undefined) {
+    const category = String(source.category || '').trim();
+    if (!category) return { error: isCreate ? 'Product category is required.' : 'Product category cannot be empty.' };
+    if (category.length > 80) return { error: 'Product category must not exceed 80 characters.' };
+    fields.category = category;
+  }
+
+  if (isCreate || source.quantity !== undefined) {
+    const quantity = source.quantity !== undefined ? String(source.quantity).trim() : '1 unit';
+    if (!isValidQuantity(quantity)) {
+      return { error: 'Quantity must be non-negative, under 60 characters, and contain letters or numbers.' };
+    }
+    fields.quantity = quantity;
+  }
+
+  if (isCreate || source.expiryDate !== undefined) {
+    const expiryDate = source.expiryDate !== undefined ? String(source.expiryDate).trim() : '';
+    if (!isValidOptionalDate(expiryDate)) {
+      return { error: 'Invalid expiry date format.' };
+    }
+    fields.expiryDate = expiryDate;
+  }
+
+  if (isCreate || source.warrantyDate !== undefined) {
+    const warrantyDate = source.warrantyDate !== undefined ? String(source.warrantyDate).trim() : '';
+    if (!isValidOptionalDate(warrantyDate)) {
+      return { error: 'Invalid warranty date format.' };
+    }
+    fields.warrantyDate = warrantyDate;
+  }
+
+  if (isCreate || source.description !== undefined) {
+    fields.description = source.description !== undefined ? String(source.description).slice(0, 500).trim() : '';
+  }
+
+  if (isCreate || source.imageUrl !== undefined || source.image !== undefined) {
+    const rawImg = source.imageUrl !== undefined ? source.imageUrl : source.image;
+    const sanitizedImg = sanitizeProductImageUrl(rawImg);
+    if (sanitizedImg === null) {
+      return { error: 'Invalid image URL. Use an uploaded path, dataset asset, or HTTPS URL.' };
+    }
+    fields.imageUrl = sanitizedImg;
+    fields.image = sanitizedImg;
+  }
+
+  if (isCreate || source.status !== undefined) {
+    const status = String(source.status || 'Safe').trim();
+    if (!status || status.length > 40) {
+      return { error: 'Product status must be between 1 and 40 characters.' };
+    }
+    fields.status = status;
+  }
+
+  if (isCreate || source.catalogProductId !== undefined) {
+    fields.catalogProductId = String(source.catalogProductId || '').slice(0, 120).trim();
+  }
+
+  return { fields };
+}
+
 /**
  * Standardizes a MongoDB product document into a client-safe inventory response object.
  *
@@ -290,42 +403,18 @@ async function handleCreateProduct(req, res, next) {
       return res.status(503).json({ error: 'MongoDB is unavailable. Product could not be saved to the database.' });
     }
 
-    const name = String(req.body.name || '').trim();
-    if (!name) {
-      return res.status(400).json({ error: 'Product name is required.' });
-    }
-    if (name.length > 100) {
-      return res.status(400).json({ error: 'Product name must not exceed 100 characters.' });
+    const { error, fields } = validateProductInput(req.body, { isCreate: true });
+    if (error) {
+      return res.status(400).json({ error });
     }
 
-    const category = String(req.body.category || '').trim();
-    if (!category) {
-      return res.status(400).json({ error: 'Product category is required.' });
-    }
-
-    const quantity = req.body.quantity !== undefined ? String(req.body.quantity).trim() : '1 unit';
-    const expiryDate = req.body.expiryDate !== undefined ? String(req.body.expiryDate).trim() : '';
-    const warrantyDate = req.body.warrantyDate !== undefined ? String(req.body.warrantyDate).trim() : '';
-    const description = req.body.description !== undefined ? String(req.body.description).slice(0, 500).trim() : '';
-    const imageUrl = String(req.body.imageUrl || req.body.image || '').trim();
-    const status = String(req.body.status || 'Safe').trim();
-    const catalogProductId = String(req.body.catalogProductId || '').trim();
-    const customId = req.body.id ? String(req.body.id).trim() : (req.body.customId ? String(req.body.customId).trim() : undefined);
+    const body = req.body && typeof req.body === 'object' ? req.body : {};
+    const customId = body.id ? String(body.id).trim() : (body.customId ? String(body.customId).trim() : undefined);
 
     const doc = await Product.create({
       userId: req.user.sub,
-      name,
-      normalizedName: norm(name),
-      category,
-      quantity,
-      expiryDate,
-      warrantyDate,
-      description,
-      imageUrl,
-      image: imageUrl,
-      status,
+      ...fields,
       source: 'user',
-      catalogProductId,
       customId
     });
 
@@ -340,14 +429,14 @@ async function handleCreateProduct(req, res, next) {
             inventory: {
               id: formatted.id,
               userId: req.user.sub,
-              name,
-              category,
-              quantity,
-              expiryDate,
-              warrantyDate,
-              description,
-              imageUrl,
-              status
+              name: fields.name,
+              category: fields.category,
+              quantity: fields.quantity,
+              expiryDate: fields.expiryDate,
+              warrantyDate: fields.warrantyDate,
+              description: fields.description,
+              imageUrl: fields.imageUrl,
+              status: fields.status
             }
           }
         }
@@ -865,30 +954,14 @@ async function handleUpdateProduct(req, res, next) {
       ]
     };
 
-    const updateFields = {};
-    if (req.body.name !== undefined) {
-      const trimmed = String(req.body.name).trim();
-      if (!trimmed) return res.status(400).json({ error: 'Product name cannot be empty.' });
-      if (trimmed.length > 100) return res.status(400).json({ error: 'Product name must not exceed 100 characters.' });
-      updateFields.name = trimmed;
-      updateFields.normalizedName = norm(trimmed);
+    const { error, fields } = validateProductInput(req.body, { isCreate: false });
+    if (error) {
+      return res.status(400).json({ error });
     }
-    if (req.body.category !== undefined) {
-      const cat = String(req.body.category).trim();
-      if (!cat) return res.status(400).json({ error: 'Product category cannot be empty.' });
-      updateFields.category = cat;
+    if (Object.keys(fields).length === 0) {
+      return res.status(400).json({ error: 'Provide at least one product field to update.' });
     }
-    if (req.body.quantity !== undefined) updateFields.quantity = String(req.body.quantity).trim();
-    if (req.body.expiryDate !== undefined) updateFields.expiryDate = String(req.body.expiryDate).trim();
-    if (req.body.warrantyDate !== undefined) updateFields.warrantyDate = String(req.body.warrantyDate).trim();
-    if (req.body.description !== undefined) updateFields.description = String(req.body.description).slice(0, 500).trim();
-    if (req.body.imageUrl !== undefined || req.body.image !== undefined) {
-      const img = String(req.body.imageUrl || req.body.image || '').trim();
-      updateFields.imageUrl = img;
-      updateFields.image = img;
-    }
-    if (req.body.status !== undefined) updateFields.status = String(req.body.status).trim();
-    updateFields.updatedAt = new Date();
+    const updateFields = { ...fields, updatedAt: new Date() };
 
     const updatedDoc = await Product.findOneAndUpdate(filter, { $set: updateFields }, { new: true, runValidators: true });
     if (!updatedDoc) {
