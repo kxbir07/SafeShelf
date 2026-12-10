@@ -764,6 +764,39 @@ select.pl {
   gap: 14px;
 }
 
+.ss-password-wrap {
+  position: relative;
+  display: flex;
+  align-items: center;
+  width: 100%;
+}
+
+.ss-password-input {
+  width: 100%;
+  padding-right: 68px;
+}
+
+.ss-password-toggle {
+  position: absolute;
+  right: 8px;
+  border: 0;
+  background: transparent;
+  color: var(--ink-muted);
+  font-family: var(--font-sans);
+  font-size: 12px;
+  font-weight: 600;
+  padding: 6px 10px;
+  border-radius: 10px;
+  cursor: pointer;
+}
+
+.ss-password-toggle:hover,
+.ss-password-toggle:focus-visible {
+  color: var(--ink-primary);
+  background: var(--bg-nav);
+  outline: none;
+}
+
 /* ============================================================================
  * Modals & Product Detail Drawer (AddProduct, ProductDetail, Confirm)
  * ============================================================================ */

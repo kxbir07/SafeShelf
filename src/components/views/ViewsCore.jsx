@@ -27,6 +27,34 @@ import {
 /* ------------------------------------------------------------------------
  * 1. Login & Registration View (Login.dc.html)
  * ------------------------------------------------------------------------ */
+function PasswordField({ id, value, onChange, placeholder, autoComplete, hasError = false }) {
+  const [visible, setVisible] = React.useState(false);
+  return (
+    <div className="ss-password-wrap">
+      <input
+        id={id}
+        type={visible ? 'text' : 'password'}
+        className={`in ss-password-input ${hasError ? 'in-error' : ''}`}
+        placeholder={placeholder}
+        value={value}
+        onChange={onChange}
+        autoComplete={autoComplete}
+        aria-invalid={hasError ? 'true' : undefined}
+        required
+      />
+      <button
+        type="button"
+        className="ss-password-toggle"
+        aria-label={visible ? 'Hide password' : 'Show password'}
+        aria-pressed={visible}
+        onClick={() => setVisible((v) => !v)}
+      >
+        {visible ? 'Hide' : 'Show'}
+      </button>
+    </div>
+  );
+}
+
 // Handles sign-in, registration, forgot-password OTP request, and password-reset flows
 export function LoginView({ onAuthenticated, initialMode = 'login', initialResetToken = '' }) {
   const [mode, setMode] = React.useState(initialMode); // 'login' | 'register' | 'forgot' | 'reset'
@@ -260,8 +288,9 @@ export function LoginView({ onAuthenticated, initialMode = 'login', initialReset
                 className={`in ${error && !email ? 'in-error' : ''}`}
                 placeholder="sharma@example.com"
                 value={email}
-                onChange={(e) => setEmail(e.target.value)}
+                onChange={(e) => { setEmail(e.target.value); if (error) setError(''); }}
                 autoComplete="email"
+                aria-invalid={error && !email ? 'true' : undefined}
                 required
               />
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
@@ -280,22 +309,20 @@ export function LoginView({ onAuthenticated, initialMode = 'login', initialReset
                   Forgot password?
                 </button>
               </div>
-              <input
+              <PasswordField
                 id="loginPassword"
-                type="password"
-                className={`in ${error ? 'in-error' : ''}`}
                 placeholder="••••••••"
                 value={password}
-                onChange={(e) => setPassword(e.target.value)}
+                onChange={(e) => { setPassword(e.target.value); if (error) setError(''); }}
                 autoComplete="current-password"
-                required
+                hasError={Boolean(error)}
               />
               {error ? (
-                <div id="loginError"><StatusPill tone="r" label={error} /></div>
+                <div id="loginError" role="alert"><StatusPill tone="r" label={error} /></div>
               ) : (
                 <div id="loginError" style={{ display: 'none' }} />
               )}
-              {successMsg ? <div id="loginSuccess"><StatusPill tone="g" label={successMsg} /></div> : null}
+              {successMsg ? <div id="loginSuccess" aria-live="polite"><StatusPill tone="g" label={successMsg} /></div> : null}
               <button type="submit" className="pr" style={{ width: '100%', marginTop: 6 }} disabled={loading}>
                 {loading ? 'Signing in…' : 'Sign in'}
               </button>
@@ -307,44 +334,44 @@ export function LoginView({ onAuthenticated, initialMode = 'login', initialReset
               <input
                 id="regName"
                 type="text"
-                className="in"
+                className={`in ${error && regName.trim().length < 2 ? 'in-error' : ''}`}
                 placeholder="Sharma Household"
                 value={regName}
-                onChange={(e) => setRegName(e.target.value)}
+                onChange={(e) => { setRegName(e.target.value); if (error) setError(''); }}
+                aria-invalid={error && regName.trim().length < 2 ? 'true' : undefined}
                 required
               />
               <label className="mu" htmlFor="regEmail">Email</label>
               <input
                 id="regEmail"
                 type="email"
-                className="in"
+                className={`in ${error && !isValidEmail(regEmail.trim()) ? 'in-error' : ''}`}
                 placeholder="sharma@example.com"
                 value={regEmail}
-                onChange={(e) => setRegEmail(e.target.value)}
+                onChange={(e) => { setRegEmail(e.target.value); if (error) setError(''); }}
+                aria-invalid={error && !isValidEmail(regEmail.trim()) ? 'true' : undefined}
                 required
               />
               <label className="mu" htmlFor="regPassword">Password (min 8 characters)</label>
-              <input
+              <PasswordField
                 id="regPassword"
-                type="password"
-                className="in"
                 placeholder="Min. 8 characters"
                 value={regPassword}
-                onChange={(e) => setRegPassword(e.target.value)}
-                required
+                onChange={(e) => { setRegPassword(e.target.value); if (error) setError(''); }}
+                autoComplete="new-password"
+                hasError={Boolean(error && regPassword.length < 8)}
               />
               <label className="mu" htmlFor="regConfirm">Confirm password</label>
-              <input
+              <PasswordField
                 id="regConfirm"
-                type="password"
-                className="in"
                 placeholder="Re-enter password"
                 value={regConfirm}
-                onChange={(e) => setRegConfirm(e.target.value)}
-                required
+                onChange={(e) => { setRegConfirm(e.target.value); if (error) setError(''); }}
+                autoComplete="new-password"
+                hasError={Boolean(error && regPassword !== regConfirm)}
               />
               {error ? (
-                <div id="registerError"><StatusPill tone="r" label={error} /></div>
+                <div id="registerError" role="alert"><StatusPill tone="r" label={error} /></div>
               ) : (
                 <div id="registerError" style={{ display: 'none' }} />
               )}
@@ -360,15 +387,16 @@ export function LoginView({ onAuthenticated, initialMode = 'login', initialReset
               <input
                 id="forgotEmailInput"
                 type="email"
-                className="in"
+                className={`in ${error ? 'in-error' : ''}`}
                 placeholder="sharma@example.com"
                 value={forgotEmail}
-                onChange={(e) => setForgotEmail(e.target.value)}
+                onChange={(e) => { setForgotEmail(e.target.value); if (error) setError(''); }}
                 autoComplete="email"
+                aria-invalid={error ? 'true' : undefined}
                 required
               />
-              {error ? <div id="forgotError"><StatusPill tone="r" label={error} /></div> : null}
-              {successMsg ? <div id="forgotSuccess"><StatusPill tone="g" label={successMsg} /></div> : null}
+              {error ? <div id="forgotError" role="alert"><StatusPill tone="r" label={error} /></div> : null}
+              {successMsg ? <div id="forgotSuccess" aria-live="polite"><StatusPill tone="g" label={successMsg} /></div> : null}
               <button type="submit" className="pr" style={{ width: '100%', marginTop: 6 }} disabled={loading}>
                 {loading ? 'Sending reset code…' : 'Send reset code'}
               </button>
@@ -416,10 +444,11 @@ export function LoginView({ onAuthenticated, initialMode = 'login', initialReset
                   <input
                     id="resetEmailInput"
                     type="email"
-                    className="in"
+                    className={`in ${error && !isValidEmail(resetEmail.trim()) ? 'in-error' : ''}`}
                     placeholder="sharma@example.com"
                     value={resetEmail}
-                    onChange={(e) => setResetEmail(e.target.value)}
+                    onChange={(e) => { setResetEmail(e.target.value); if (error) setError(''); }}
+                    aria-invalid={error && !isValidEmail(resetEmail.trim()) ? 'true' : undefined}
                     required
                   />
                   <label className="mu" htmlFor="resetOtpInput">6-digit reset code</label>
@@ -428,37 +457,34 @@ export function LoginView({ onAuthenticated, initialMode = 'login', initialReset
                     type="text"
                     inputMode="numeric"
                     maxLength={6}
-                    className="in"
+                    className={`in ${error && !/^\d{6}$/.test(resetOtp.trim()) ? 'in-error' : ''}`}
                     placeholder="123456"
                     value={resetOtp}
-                    onChange={(e) => setResetOtp(e.target.value.replace(/\D/g, '').slice(0, 6))}
+                    onChange={(e) => { setResetOtp(e.target.value.replace(/\D/g, '').slice(0, 6)); if (error) setError(''); }}
+                    aria-invalid={error && !/^\d{6}$/.test(resetOtp.trim()) ? 'true' : undefined}
                     required
                   />
                 </>
               )}
               <label className="mu" htmlFor="resetNewPasswordInput">New password (min 8 characters)</label>
-              <input
+              <PasswordField
                 id="resetNewPasswordInput"
-                type="password"
-                className="in"
                 placeholder="Min. 8 characters"
                 value={resetNewPassword}
-                onChange={(e) => setResetNewPassword(e.target.value)}
+                onChange={(e) => { setResetNewPassword(e.target.value); if (error) setError(''); }}
                 autoComplete="new-password"
-                required
+                hasError={Boolean(error && (resetNewPassword.length < 8 || resetNewPassword.length > 128))}
               />
               <label className="mu" htmlFor="resetConfirmPasswordInput">Confirm new password</label>
-              <input
+              <PasswordField
                 id="resetConfirmPasswordInput"
-                type="password"
-                className="in"
                 placeholder="Re-enter new password"
                 value={resetConfirmPassword}
-                onChange={(e) => setResetConfirmPassword(e.target.value)}
+                onChange={(e) => { setResetConfirmPassword(e.target.value); if (error) setError(''); }}
                 autoComplete="new-password"
-                required
+                hasError={Boolean(error && resetNewPassword !== resetConfirmPassword)}
               />
-              {error ? <div id="resetError"><StatusPill tone="r" label={error} /></div> : null}
+              {error ? <div id="resetError" role="alert"><StatusPill tone="r" label={error} /></div> : null}
               <button type="submit" className="pr" style={{ width: '100%', marginTop: 6 }} disabled={loading}>
                 {loading ? 'Updating password…' : 'Update password'}
               </button>
