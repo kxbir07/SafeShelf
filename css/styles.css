@@ -880,6 +880,17 @@ select.pl {
   background: #FFFFFF;
 }
 
+.ss-sort-header {
+  cursor: pointer;
+  user-select: none;
+  border-radius: 8px;
+}
+
+.ss-sort-header:focus-visible {
+  outline: 2px solid var(--ink-primary);
+  outline-offset: 2px;
+}
+
 /* Catalog Autofill Picker inside Add Product */
 .ss-picker-box {
   background: #FFFFFF;
@@ -1083,6 +1094,11 @@ select.pl {
     padding: 24px 28px 48px;
   }
 
+  .ss-search-toolbar > .in {
+    flex: 1 1 100% !important;
+    width: 100%;
+  }
+
   .g4 {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
@@ -1149,6 +1165,11 @@ select.pl {
 
   .t1-hero {
     font-size: 40px;
+  }
+
+  .ss-search-toolbar > .in {
+    flex: 1 1 100% !important;
+    width: 100%;
   }
 
   .g4 {

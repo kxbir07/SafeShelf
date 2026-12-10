@@ -544,8 +544,18 @@ export function HeaderBar({
         setProfileOpen(false);
       }
     }
+    function handleEscape(e) {
+      if (e.key === 'Escape') {
+        setNotifOpen(false);
+        setProfileOpen(false);
+      }
+    }
     document.addEventListener('click', handleOutside);
-    return () => document.removeEventListener('click', handleOutside);
+    window.addEventListener('keydown', handleEscape);
+    return () => {
+      document.removeEventListener('click', handleOutside);
+      window.removeEventListener('keydown', handleEscape);
+    };
   }, []);
 
   const initial = user && user.name ? user.name.trim().charAt(0).toUpperCase() : 'S';
@@ -606,6 +616,8 @@ export function HeaderBar({
             id="notifBtn"
             className="ss-icon-circle"
             aria-label={`Notifications, ${notifications.length} active`}
+            aria-expanded={notifOpen}
+            aria-haspopup="true"
             onClick={(e) => {
               e.stopPropagation();
               setProfileOpen(false);
@@ -680,6 +692,8 @@ export function HeaderBar({
             id="profileBtn"
             className="ss-avatar-circle"
             aria-label="Profile and settings"
+            aria-expanded={profileOpen}
+            aria-haspopup="true"
             onClick={(e) => {
               e.stopPropagation();
               setNotifOpen(false);
@@ -742,6 +756,15 @@ export function MobileBottomNav({ activeView, onNavigate, notificationsCount }) 
 
   const isMoreActive = ['categories', 'warranty', 'analytics', 'notifications', 'profile'].includes(activeView);
 
+  React.useEffect(() => {
+    if (!moreOpen) return undefined;
+    function onKeyDown(e) {
+      if (e.key === 'Escape') setMoreOpen(false);
+    }
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [moreOpen]);
+
   return (
     <>
       <nav className="ss-mobile-bottom-nav" aria-label="Mobile navigation">
@@ -759,6 +782,8 @@ export function MobileBottomNav({ activeView, onNavigate, notificationsCount }) 
           type="button"
           id="mobileMenuBtn"
           className={`ss-mobile-nav-btn ${isMoreActive ? 'active' : ''}`}
+          aria-expanded={moreOpen}
+          aria-haspopup="dialog"
           onClick={() => setMoreOpen((v) => !v)}
         >
           More
@@ -1327,17 +1352,22 @@ export function InventoryView({
       />
 
       {/* Search & Filter Toolbar */}
-      <div className="fl">
+      <div className="fl ss-search-toolbar">
         <input
           id="searchInput"
           type="text"
           className="in"
-          style={{ flex: '1 1 280px', minWidth: 240 }}
+          style={{ flex: '1 1 220px', minWidth: 0 }}
           aria-label="Search inventory"
           placeholder="Search by name, brand or notes"
           value={search}
           onChange={(e) => setSearch(e.target.value)}
         />
+        {(search || categoryFilter !== 'All Categories' || statusFilter !== 'All Statuses') ? (
+          <button type="button" className="act act-sm" onClick={clearFilters}>
+            Reset
+          </button>
+        ) : null}
         <select
           id="categoryFilter"
           className={`pl ${categoryFilter !== 'All Categories' ? 'on' : ''}`}
@@ -1412,18 +1442,29 @@ export function InventoryView({
         /* Table Mode (Inventory.dc.html) */
         <div id="productTableWrapper" className="c">
           <div className="rw rw-head rw-cols">
-            <div style={{ cursor: 'pointer' }} onClick={() => toggleSort('name')}>
-              <b className="mu">{`PRODUCT ${sortBy === 'name' ? (sortDir === 'asc' ? '▲' : '▼') : ''}`}</b>
-            </div>
-            <div style={{ cursor: 'pointer' }} onClick={() => toggleSort('category')}>
-              <b className="mu">{`CATEGORY ${sortBy === 'category' ? (sortDir === 'asc' ? '▲' : '▼') : ''}`}</b>
-            </div>
-            <div style={{ cursor: 'pointer' }} onClick={() => toggleSort('quantity')}>
-              <b className="mu">{`QTY ${sortBy === 'quantity' ? (sortDir === 'asc' ? '▲' : '▼') : ''}`}</b>
-            </div>
-            <div style={{ cursor: 'pointer' }} onClick={() => toggleSort('expiryDate')}>
-              <b className="mu">{`EXPIRY ${sortBy === 'expiryDate' ? (sortDir === 'asc' ? '▲' : '▼') : ''}`}</b>
-            </div>
+            {[
+              { field: 'name', label: 'PRODUCT' },
+              { field: 'category', label: 'CATEGORY' },
+              { field: 'quantity', label: 'QTY' },
+              { field: 'expiryDate', label: 'EXPIRY' }
+            ].map((col) => (
+              <div
+                key={col.field}
+                className="ss-sort-header"
+                role="button"
+                tabIndex={0}
+                aria-sort={sortBy === col.field ? (sortDir === 'asc' ? 'ascending' : 'descending') : 'none'}
+                onClick={() => toggleSort(col.field)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' || e.key === ' ') {
+                    e.preventDefault();
+                    toggleSort(col.field);
+                  }
+                }}
+              >
+                <b className="mu">{`${col.label} ${sortBy === col.field ? (sortDir === 'asc' ? '▲' : '▼') : ''}`}</b>
+              </div>
+            ))}
             <div><b className="mu">STATUS</b></div>
             <div />
           </div>

@@ -182,6 +182,15 @@ export function ShoppingView({
   const [emailFeedback, setEmailFeedback] = React.useState({ text: '', tone: 'g' });
   const csvInputRef = React.useRef(null);
 
+  React.useEffect(() => {
+    if (!emailModalOpen) return undefined;
+    function onKeyDown(e) {
+      if (e.key === 'Escape' && !emailSending) setEmailModalOpen(false);
+    }
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [emailModalOpen, emailSending]);
+
   const pendingCount = shoppingList.filter((i) => !i.purchased).length;
   const outOfStockCount = shoppingList.filter((i) => i.reason === 'out_of_stock' && !i.purchased).length;
   const lowStockCount = shoppingList.filter((i) => i.reason === 'low_stock' && !i.purchased).length;
@@ -426,7 +435,14 @@ export function ShoppingView({
             </div>
           ) : filtered.length === 0 ? (
             <div style={{ padding: '24px 8px' }}>
-              <div className="mu">No shopping items match this filter.</div>
+              <div className="mu" style={{ marginBottom: 12 }}>No shopping items match this filter.</div>
+              <button
+                type="button"
+                className="act act-sm"
+                onClick={() => { setStatusFilter('all'); setCategoryFilter('All Categories'); }}
+              >
+                Reset filters
+              </button>
             </div>
           ) : (
             <div id="shoppingTableBody">
