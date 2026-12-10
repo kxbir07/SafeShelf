@@ -27,6 +27,7 @@ import {
 /* ------------------------------------------------------------------------
  * 1. Login & Registration View (Login.dc.html)
  * ------------------------------------------------------------------------ */
+// Handles sign-in, registration, forgot-password OTP request, and password-reset flows
 export function LoginView({ onAuthenticated, initialMode = 'login', initialResetToken = '' }) {
   const [mode, setMode] = React.useState(initialMode); // 'login' | 'register' | 'forgot' | 'reset'
   const [email, setEmail] = React.useState('');
@@ -52,6 +53,7 @@ export function LoginView({ onAuthenticated, initialMode = 'login', initialReset
     }
   }, [initialResetToken]);
 
+  // Authenticates via /api/auth/login, stores JWT + user prefs locally, and hydrates cloud inventory
   async function handleLogin(e) {
     e.preventDefault();
     setError('');
@@ -92,6 +94,7 @@ export function LoginView({ onAuthenticated, initialMode = 'login', initialReset
     }
   }
 
+  // Validates household registration inputs and creates a new account via /api/auth/register
   async function handleRegister(e) {
     e.preventDefault();
     setError('');
@@ -128,6 +131,7 @@ export function LoginView({ onAuthenticated, initialMode = 'login', initialReset
     }
   }
 
+  // Requests a single-use OTP and reset link via /api/auth/forgot-password
   async function handleForgotPassword(e) {
     e.preventDefault();
     setError('');
@@ -153,6 +157,7 @@ export function LoginView({ onAuthenticated, initialMode = 'login', initialReset
     }
   }
 
+  // Completes password reset using either URL ?token=... or email + 6-digit OTP
   async function handleResetPassword(e) {
     e.preventDefault();
     setError('');
@@ -494,6 +499,7 @@ const NAV_ITEMS = [
   { id: 'analytics', path: ROUTE_PATHS.analytics, label: 'Analytics' }
 ];
 
+// Top navigation bar with route links, cloud sync status pill, notification popover, and profile menu
 export function HeaderBar({
   activeView,
   onNavigate,
@@ -779,6 +785,7 @@ export function MobileBottomNav({ activeView, onNavigate, notificationsCount }) 
 /* ------------------------------------------------------------------------
  * 4. Dashboard View (Main.dc.html)
  * ------------------------------------------------------------------------ */
+// Aggregates shelf freshness metrics, editorial headline status, and timeline zone placement
 export function DashboardView({
   productsList,
   shoppingList,
@@ -1208,6 +1215,7 @@ export function DashboardView({
 /* ------------------------------------------------------------------------
  * 5. Inventory View — Table & Grid Modes (Inventory.dc.html, InventoryGrid.dc.html, States.dc.html)
  * ------------------------------------------------------------------------ */
+// Filterable, sortable pantry ledger supporting Table and Grid views plus URL query filters
 export function InventoryView({
   productsList,
   initialCategory,

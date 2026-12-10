@@ -8,6 +8,7 @@ import axios from 'axios';
 
 export const AUTH_TOKEN_KEY = 'safeshelf_auth_token';
 
+// Extracts the most informative error message from an Axios error or server JSON response
 export function getApiErrorMessage(error, fallback = 'Request failed.') {
   const serverMsg = error && error.response && error.response.data && error.response.data.error;
   if (typeof serverMsg === 'string' && serverMsg.trim()) {
@@ -22,6 +23,7 @@ export function getApiErrorMessage(error, fallback = 'Request failed.') {
   return fallback;
 }
 
+// Shared Axios client using root-relative URLs so calls work via Vite proxy in dev and Express in prod
 export const apiClient = axios.create({
   baseURL: '',
   timeout: 15000,

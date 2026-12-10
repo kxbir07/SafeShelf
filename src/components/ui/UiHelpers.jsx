@@ -54,6 +54,7 @@ export const FORM_CATEGORIES = [
   'Other'
 ];
 
+// Deterministic warm jar fill color derived from item name/category when no photo is available
 export function jarFillFor(item) {
   const key = String((item && (item.name || item.category)) || 'ss');
   let sum = 0;
@@ -90,6 +91,7 @@ export function JarSvg({ size = 40, fill = '#EFE5C8', style = {} }) {
   );
 }
 
+// Renders a sanitized product photo with automatic fallback to an illustrated pantry jar SVG on error
 export function ProductVisual({ item, size = 40, className = 'ss-thumb' }) {
   const [failed, setFailed] = React.useState(false);
   const rawImg = typeof resolveProductImage === 'function' ? resolveProductImage(item) : (item && (item.imageUrl || item.image));
@@ -119,6 +121,7 @@ export function StatusPill({ tone = 'm', label }) {
   return <span className={`t ${tone}`}>{label}</span>;
 }
 
+// Editorial banner shared across subpages (pilot component using Tailwind tw: utilities)
 export function SubpageHeader({ eyebrow, titlePrefix, titleAccent, action }) {
   return (
     <section className="ss-subpage-banner">
@@ -139,6 +142,7 @@ export function SubpageHeader({ eyebrow, titlePrefix, titleAccent, action }) {
   );
 }
 
+// Parses YYYY-MM-DD strings in local timezone to avoid UTC off-by-one-day shifts
 export function parseLocalDate(dateStr) {
   if (!dateStr || typeof dateStr !== 'string') return null;
   const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(dateStr.trim());
@@ -175,6 +179,7 @@ export function formatHeroToday() {
   return new Date().toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' });
 }
 
+// Computes badge tone, relative expiry message, and timeline dot color for a pantry item
 export function getExpiryVisualMeta(item) {
   const days = DashboardModule.getDaysRemaining(item.expiryDate);
   const isOut = StorageModule.isOutOfStock(item.quantity);
@@ -241,6 +246,7 @@ export function getExpiryVisualMeta(item) {
   };
 }
 
+// Generates sorted expiry and low/out-of-stock notification objects excluding user-dismissed keys
 export function buildActiveNotifications(productsList, dismissedKeys, reminderDays = 7, notificationsEnabled = true) {
   if (!notificationsEnabled) return [];
   const dismissed = new Set(dismissedKeys || []);
@@ -283,6 +289,7 @@ export function buildActiveNotifications(productsList, dismissedKeys, reminderDa
   return alerts;
 }
 
+// Client-side form validation matching server constraints before submitting product data
 export function validateProductData(formData) {
   const errors = {};
   const nameVal = formData.name ? formData.name.trim() : '';
@@ -330,6 +337,7 @@ export function formatShelfLifeLabel(days) {
   return `${n} days`;
 }
 
+// Estimates a sensible default shelf-life duration (in days) when autofilling by category
 export function getSuggestedDaysForCategory(categoryName) {
   if (!categoryName) return 30;
   const c = categoryName.toLowerCase();

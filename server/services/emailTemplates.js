@@ -16,6 +16,7 @@
  * ============================================================================
  */
 
+// Escapes HTML special characters to neutralize XSS in interpolated email markup
 function escapeHtml(value) {
   return String(value == null ? '' : value).replace(/[&<>"']/g, (ch) => ({
     '&': '&amp;',
@@ -26,10 +27,12 @@ function escapeHtml(value) {
   }[ch]));
 }
 
+// Replaces CR/LF/NULL bytes with spaces so email subjects cannot inject extra headers
 function stripControlChars(value) {
   return String(value == null ? '' : value).replace(/[\r\n\0]+/g, ' ').trim();
 }
 
+// Ensures CTA links always use an http/https origin and falls back to localhost if invalid
 function safeAppUrl(appUrl) {
   const fallback = 'http://localhost:3000';
   const raw = String(appUrl || fallback).trim();
@@ -42,6 +45,7 @@ function safeAppUrl(appUrl) {
   return fallback;
 }
 
+// Wraps every email body in SafeShelf's shared responsive HTML table layout
 function renderLayout({ eyebrow, title, preheader, bodyHtml, appUrl, footerNote }) {
   const baseUrl = safeAppUrl(appUrl);
   const safeEyebrow = escapeHtml(eyebrow || 'SafeShelf');
@@ -95,6 +99,7 @@ function renderLayout({ eyebrow, title, preheader, bodyHtml, appUrl, footerNote 
 </html>`;
 }
 
+// Builds the onboarding email sent asynchronously right after account registration
 function buildWelcomeEmail({ name, email, appUrl }) {
   const baseUrl = safeAppUrl(appUrl);
   const displayName = stripControlChars(name || 'there');
@@ -144,6 +149,7 @@ function buildWelcomeEmail({ name, email, appUrl }) {
   return { subject, html, text };
 }
 
+// Builds the password-recovery email containing both the 6-digit OTP and optional reset link
 function buildPasswordResetEmail({ name, otp, resetUrl, expiresMinutes = 15, appUrl }) {
   const baseUrl = safeAppUrl(appUrl);
   const displayName = stripControlChars(name || 'SafeShelf user');
@@ -202,6 +208,7 @@ function buildPasswordResetEmail({ name, otp, resetUrl, expiresMinutes = 15, app
   return { subject, html, text };
 }
 
+// Builds the security alert email showing sign-in time, approximate city/country, and user agent
 function buildLoginNotificationEmail({ name, email, timestamp, location, userAgent, appUrl }) {
   const baseUrl = safeAppUrl(appUrl);
   const displayName = stripControlChars(name || 'SafeShelf user');
@@ -264,6 +271,7 @@ function formatShoppingReason(item) {
   return 'Need to Buy';
 }
 
+// Builds an HTML table and plain-text summary of the household shopping list
 function buildShoppingListEmail({ senderName, items, includePurchased = false, appUrl, generatedAt }) {
   const baseUrl = safeAppUrl(appUrl);
   const safeSender = stripControlChars(senderName || 'SafeShelf Household');
@@ -348,6 +356,7 @@ function buildShoppingListEmail({ senderName, items, includePurchased = false, a
   return { subject, html, text: textLines.join('\n') };
 }
 
+// Renders one alert category group (e.g. Out of Stock or Expiring Soon) if items exist
 function buildAlertSectionHtml(title, badgeBg, badgeColor, items, detailFormatter) {
   if (!items || items.length === 0) return '';
   const rows = items.map((item) => `
@@ -371,6 +380,7 @@ function buildAlertSectionHtml(title, badgeBg, badgeColor, items, detailFormatte
   `;
 }
 
+// Builds the pantry digest email combining stock and expiry alerts into a single message
 function buildPantryAlertEmail({
   name,
   outOfStockItems = [],

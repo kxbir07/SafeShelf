@@ -28,6 +28,7 @@ const {
 
 const router = express.Router();
 
+// Reject requests early if MongoDB is disconnected since shopping lists are stored in UserData
 const requireDatabase = (req, res, next) =>
   req.app.locals.mongoReady
     ? next()
@@ -35,6 +36,7 @@ const requireDatabase = (req, res, next) =>
         error: 'Email service cannot access your saved data because MongoDB is disconnected.'
       });
 
+// Rate limit per authenticated user ID (falling back to IP) to prevent outbound email spam
 const emailActionLimiter = rateLimit({
   windowMs: 15 * 60 * 1000,
   limit: 15,
@@ -44,12 +46,15 @@ const emailActionLimiter = rateLimit({
   message: { error: 'Too many email requests. Please wait a few minutes before sending again.' }
 });
 
+// Protect all routes in this router with JWT authentication
 router.use(auth);
 
+// Allows the frontend to check whether Resend email delivery is enabled on the server
 router.get('/status', (req, res) => {
   res.json({ configured: isEmailConfigured() });
 });
 
+// Emails the authenticated user's latest saved shopping list to their account or chosen recipient
 router.post('/shopping-list', emailActionLimiter, requireDatabase, async (req, res, next) => {
   try {
     const user = await User.findById(req.user.sub).lean();
@@ -57,6 +62,7 @@ router.post('/shopping-list', emailActionLimiter, requireDatabase, async (req, r
       return res.status(404).json({ error: 'User account not found.' });
     }
 
+    // Default to the signed-in user's own email when no custom recipient is supplied
     const rawRecipient = req.body && req.body.recipientEmail !== undefined
       ? String(req.body.recipientEmail)
       : user.email;
@@ -72,6 +78,7 @@ router.post('/shopping-list', emailActionLimiter, requireDatabase, async (req, r
       });
     }
 
+    // Load the authoritative shopping list from MongoDB rather than trusting client-supplied HTML/items
     const userData = await UserData.findOne({ userId: req.user.sub }).lean();
     const fullList = userData && Array.isArray(userData.shoppingList) ? userData.shoppingList : [];
 
@@ -81,6 +88,7 @@ router.post('/shopping-list', emailActionLimiter, requireDatabase, async (req, r
       });
     }
 
+    // By default send only pending (unpurchased) items unless the user explicitly includes purchased ones
     const includePurchased = Boolean(req.body && req.body.includePurchased);
     const itemsToSend = includePurchased ? fullList : fullList.filter((item) => !item.purchased);
 
@@ -90,6 +98,7 @@ router.post('/shopping-list', emailActionLimiter, requireDatabase, async (req, r
       });
     }
 
+    // Normalize and cap item fields before passing them into the email template builder
     const sanitizedItems = itemsToSend.slice(0, 500).map((item) => ({
       name: String(item.name || item.productName || 'Unnamed item').slice(0, 120),
       category: String(item.category || 'Other').slice(0, 60),

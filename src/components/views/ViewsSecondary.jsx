@@ -157,6 +157,7 @@ export function ExpiryView({ productsList, onOpenProduct, onEditProduct, onAddTo
 /* ------------------------------------------------------------------------
  * 2. Shopping List View (Shopping.dc.html + Mobile.dc.html)
  * ------------------------------------------------------------------------ */
+// Manages manual additions, low/out-of-stock auto-synced items, CSV import preview, printing, and email sharing
 export function ShoppingView({
   shoppingList,
   onAddItem,
@@ -215,6 +216,7 @@ export function ShoppingView({
     setQuickName('');
   }
 
+  // Uploads a .csv file to /api/shopping-import/preview and stages validated rows for confirmation
   async function handleCsvFileChange(e) {
     const file = e.target.files && e.target.files[0];
     e.target.value = '';
@@ -282,6 +284,7 @@ export function ShoppingView({
     setEmailModalOpen(true);
   }
 
+  // Flushes any pending local shopping list changes to MongoDB before asking /api/email/shopping-list to send
   async function handleSendShoppingEmail(e) {
     e.preventDefault();
     setEmailFeedback({ text: '', tone: 'g' });
@@ -667,6 +670,7 @@ export function ShoppingView({
 /* ------------------------------------------------------------------------
  * 3. Catalog View (Catalog.dc.html)
  * ------------------------------------------------------------------------ */
+// Searchable catalog explorer combining bundled 112 items and optional DummyJSON results
 export function CatalogView({ productsList, catalogVersion, onSelectCatalogProduct, onAddToShopping }) {
   const [search, setSearch] = React.useState('');
   const [activeCat, setActiveCat] = React.useState('All');
@@ -831,6 +835,7 @@ export function CatalogView({ productsList, catalogVersion, onSelectCatalogProdu
 /* ------------------------------------------------------------------------
  * 4. Warranty Ledger View (Warranty.dc.html)
  * ------------------------------------------------------------------------ */
+// Tracks appliances with warranty end dates and visualizes remaining coverage duration
 export function WarrantyView({ productsList, onOpenAddAppliance, onOpenProduct, onEditProduct }) {
   const warranties = React.useMemo(() => {
     return productsList.filter((p) => p.warrantyDate && p.warrantyDate.trim() !== '');
@@ -933,6 +938,7 @@ export function WarrantyView({ productsList, onOpenAddAppliance, onOpenProduct, 
 /* ------------------------------------------------------------------------
  * 5. Analytics View (Analytics.dc.html)
  * ------------------------------------------------------------------------ */
+// Summarizes inventory freshness ratios, category counts, and tab-scoped SessionModule metrics
 export function AnalyticsView({ productsList, sessionStats }) {
   const total = productsList.length;
   let attentionCount = 0;
@@ -1026,6 +1032,7 @@ export function AnalyticsView({ productsList, sessionStats }) {
 /* ------------------------------------------------------------------------
  * 6. Notifications Center View (Notifications.dc.html)
  * ------------------------------------------------------------------------ */
+// Lists active expiry and low-stock alerts with individual/bulk dismissal and restore actions
 export function NotificationsView({
   notifications,
   dismissedCount,
@@ -1097,6 +1104,7 @@ export function NotificationsView({
 /* ------------------------------------------------------------------------
  * 7. Settings View (Settings.dc.html)
  * ------------------------------------------------------------------------ */
+// Manages household profile, server-synced email alert preferences, and JSON backup export/restore
 export function SettingsView({
   onExportBackup,
   onRestoreBackup,

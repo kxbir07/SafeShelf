@@ -34,6 +34,7 @@ const SCHEDULER_LOCK_ID = 'expiry-reminder-scheduler';
 const SCHEDULER_LEASE_MS = 2 * 60 * 1000;
 const SCHEDULER_HEARTBEAT_MS = 30 * 1000;
 
+// Distributed MongoDB lease prevents multiple app instances from sending duplicate scheduled scans
 async function tryAcquireSchedulerLease(ownerId, collection = mongoose.connection.collection('safeshelf_scheduler_locks')) {
   const now = new Date();
   try {
@@ -69,6 +70,7 @@ async function releaseSchedulerLease(ownerId, collection = mongoose.connection.c
   });
 }
 
+// Serializes pantry evaluations per userId so rapid back-to-back updates cannot race EmailAlertState
 function enqueueUserEvaluation(userId, fn) {
   const key = String(userId);
   const prev = userEvaluationQueues.get(key) || Promise.resolve();
@@ -82,6 +84,7 @@ function enqueueUserEvaluation(userId, fn) {
   return next;
 }
 
+// Extracts the leading numeric value from quantity strings like "2 kg" or "0.5 L"
 function getNumericQuantity(quantityStr) {
   if (typeof quantityStr === 'number') {
     return Number.isFinite(quantityStr) && quantityStr >= 0 ? quantityStr : null;
@@ -91,6 +94,7 @@ function getNumericQuantity(quantityStr) {
   return match ? Number.parseFloat(match[1]) : null;
 }
 
+// Computes whole calendar days between today (midnight) and YYYY-MM-DD target date
 function getDaysRemaining(targetDateStr, nowDate = new Date()) {
   if (!targetDateStr || typeof targetDateStr !== 'string') return Infinity;
   let target;
@@ -123,6 +127,7 @@ function getProductKey(item) {
   return `name:${String(item.name || '').trim().toLowerCase()}`;
 }
 
+// Prefers normalized Product documents and falls back to legacy UserData.inventory array
 async function loadUserInventory(userId) {
   const productDocs = await Product.find({ userId, source: 'user' }).lean();
   if (productDocs.length > 0) {
@@ -318,6 +323,7 @@ async function evaluateUserPantryAlerts(userId, options = {}) {
       }
 
       // Persist alert states ONLY after email delivery succeeds
+      // This ensures transient email failures do not silence future alerts
       const nowDate = new Date();
       await EmailAlertState.bulkWrite(
         pendingStatesToUpsert.map((entry) => ({
@@ -353,6 +359,7 @@ async function evaluateUserPantryAlerts(userId, options = {}) {
   });
 }
 
+// Non-blocking wrapper triggered after inventory/sync mutations when MongoDB is online
 function triggerPantryAlertCheckAsync(app, userId, options = {}) {
   if (!app || !app.locals || !app.locals.mongoReady) return;
   setImmediate(() => {
@@ -389,6 +396,7 @@ async function runScheduledExpiryCheck(app, options = {}) {
       return { ok: true, skipped: true, reason: 'Another application instance holds the expiry-check lease.' };
     }
 
+    // Keep the distributed lease alive during large user scans via a background heartbeat
     heartbeat = setInterval(() => {
       renewSchedulerLease(ownerId).then((renewed) => {
         if (!renewed) {
@@ -437,6 +445,7 @@ async function runScheduledExpiryCheck(app, options = {}) {
   }
 }
 
+// Schedules an initial scan 30s after boot and periodic scans thereafter (minimum 5 minutes)
 function startExpiryReminderScheduler(app) {
   stopExpiryReminderScheduler();
 

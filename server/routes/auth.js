@@ -40,10 +40,13 @@ const { resolveApproxLocation } = require('../services/geolocationService');
 
 const router = express.Router();
 
+// Fallback values keep auth/reset rules predictable across routes
 const RESET_EXPIRY_MINUTES = 15;
 const MAX_OTP_ATTEMPTS = 5;
+// Minimum wait before repeating a login email for the exact same IP + browser
 const LOGIN_NOTIFY_COOLDOWN_MS = 15 * 60 * 1000;
 
+// Guard middleware: ensure JWT_SECRET is properly configured before signing/verifying tokens
 const requireJwt = (req, res, next) =>
   req.app.locals.jwtReady
     ? next()
@@ -51,6 +54,7 @@ const requireJwt = (req, res, next) =>
         error: 'Authentication is not configured. Set a strong JWT_SECRET and restart the server.'
       });
 
+// Guard middleware: return 503 Service Unavailable if MongoDB is currently offline
 const requireDatabase = (req, res, next) =>
   req.app.locals.mongoReady
     ? next()
@@ -58,8 +62,10 @@ const requireDatabase = (req, res, next) =>
         error: 'Account service is unavailable because MongoDB is disconnected. Please try again shortly.'
       });
 
+// Apply JWT and DB availability checks to every route in this router
 router.use(requireJwt, requireDatabase);
 
+// Dedicated rate limiters prevent brute-forcing OTPs or flooding reset emails
 const forgotPasswordLimiter = rateLimit({
   windowMs: 15 * 60 * 1000,
   limit: 10,
@@ -76,6 +82,7 @@ const resetPasswordLimiter = rateLimit({
   message: { error: 'Too many password reset attempts. Please try again later.' }
 });
 
+// Signs an HMAC-SHA256 JWT containing the user's MongoDB ID (`sub`), email, and role
 const tokenFor = user =>
   jwt.sign(
     { sub: user._id.toString(), email: user.email, role: user.role },
@@ -83,6 +90,7 @@ const tokenFor = user =>
     { algorithm: 'HS256', expiresIn: process.env.JWT_EXPIRES_IN || '7d' }
   );
 
+// Normalizes stored or incoming email preferences and enforces allowed reminderDays values
 function sanitizeEmailPreferences(prefs = {}) {
   const days = Number(prefs.reminderDays);
   return {
@@ -94,6 +102,7 @@ function sanitizeEmailPreferences(prefs = {}) {
   };
 }
 
+// Strips sensitive fields (such as passwordHash) before sending user data to the client
 function formatUserResponse(user) {
   return {
     id: user._id,
@@ -104,10 +113,12 @@ function formatUserResponse(user) {
   };
 }
 
+// One-way SHA-256 hex digest used to store OTPs, reset tokens, and client metadata safely
 function sha256Hex(value) {
   return crypto.createHash('sha256').update(String(value)).digest('hex');
 }
 
+// Constant-time string comparison prevents timing side-channel attacks on OTP verification
 function timingSafeHexEqual(a, b) {
   if (typeof a !== 'string' || typeof b !== 'string' || a.length !== b.length) {
     return false;
@@ -197,6 +208,7 @@ router.post('/register', async (req, res, next) => {
     const email = normalizeEmailAddress(rawEmail);
     const password = String(req.body.password || '');
 
+    // Validate display name, email syntax, and password length rules
     if (
       name.length < 2 ||
       name.length > 80 ||
@@ -208,10 +220,12 @@ router.post('/register', async (req, res, next) => {
       return res.status(400).json({ error: 'Enter a name, valid email and password of at least 8 characters.' });
     }
 
+    // Reject duplicate email registrations with HTTP 409 Conflict
     if (await User.exists({ email })) {
       return res.status(409).json({ error: 'An account with this email already exists.' });
     }
 
+    // Hash the password using bcrypt (cost factor 12) before saving to MongoDB
     const user = await User.create({
       name,
       email,
@@ -246,11 +260,13 @@ router.post('/login', async (req, res, next) => {
       return res.status(401).json({ error: 'Invalid email or password.' });
     }
 
+    // Return the same generic error whether email or password is wrong to avoid user enumeration
     const user = await User.findOne({ email });
     if (!user || !(await bcrypt.compare(password, user.passwordHash))) {
       return res.status(401).json({ error: 'Invalid email or password.' });
     }
 
+    // Fire login alert email in the background so login latency is unaffected
     dispatchLoginNotificationAsync(user, req);
 
     return res.json({
@@ -274,6 +290,7 @@ router.post('/forgot-password', forgotPasswordLimiter, async (req, res, next) =>
       return res.status(400).json({ error: 'Please enter a valid email address.' });
     }
 
+    // Always return a generic success message so attackers cannot probe registered emails
     const genericMessage = 'If an account with that email exists, a password reset code and link have been sent.';
     const user = await User.findOne({ email }).lean();
 
@@ -284,10 +301,12 @@ router.post('/forgot-password', forgotPasswordLimiter, async (req, res, next) =>
         { $set: { usedAt: new Date() } }
       );
 
+      // Generate a cryptographically random 6-digit OTP and a 64-character URL token
       const otp = String(crypto.randomInt(100000, 1000000));
       const rawToken = crypto.randomBytes(32).toString('hex');
       const expiresAt = new Date(Date.now() + RESET_EXPIRY_MINUTES * 60 * 1000);
 
+      // Store only SHA-256 hashes of the OTP and token in MongoDB
       await PasswordReset.create({
         userId: user._id,
         email: user.email,
@@ -335,10 +354,12 @@ router.post('/reset-password', resetPasswordLimiter, async (req, res, next) => {
     const invalidMsg = 'Invalid or expired reset code or link.';
     let matchedReset = null;
 
+    // Path A: Reset using the single-use URL token (?token=...)
     if (rawToken) {
       if (!/^[a-f0-9]{64}$/i.test(rawToken)) {
         return res.status(400).json({ error: invalidMsg });
       }
+      // Atomically mark the matching unused, non-expired token as used
       const tokenHash = sha256Hex(rawToken);
       matchedReset = await PasswordReset.findOneAndUpdate(
         {
@@ -350,6 +371,7 @@ router.post('/reset-password', resetPasswordLimiter, async (req, res, next) => {
         { new: false }
       );
     } else {
+      // Path B: Reset using email + 6-digit OTP code
       const email = normalizeEmailAddress(rawEmail);
       if (!email || !/^\d{6}$/.test(rawOtp)) {
         return res.status(400).json({ error: 'Enter your email address and 6-digit reset code.' });
@@ -361,6 +383,7 @@ router.post('/reset-password', resetPasswordLimiter, async (req, res, next) => {
         expiresAt: { $gt: now }
       }).sort({ createdAt: -1 });
 
+      // Enforce maximum wrong-OTP attempts before locking out this reset request
       if (!candidate || candidate.attempts >= MAX_OTP_ATTEMPTS) {
         return res.status(400).json({ error: invalidMsg });
       }
@@ -378,6 +401,7 @@ router.post('/reset-password', resetPasswordLimiter, async (req, res, next) => {
         return res.status(400).json({ error: invalidMsg });
       }
 
+      // Atomically claim the verified OTP record so concurrent requests cannot reuse it
       matchedReset = await PasswordReset.findOneAndUpdate(
         {
           _id: candidate._id,
@@ -394,6 +418,7 @@ router.post('/reset-password', resetPasswordLimiter, async (req, res, next) => {
       return res.status(400).json({ error: invalidMsg });
     }
 
+    // Re-hash the new password and record passwordChangedAt for auditability
     const passwordHash = await bcrypt.hash(newPassword, 12);
     const updatedUser = await User.findByIdAndUpdate(
       matchedReset.userId,

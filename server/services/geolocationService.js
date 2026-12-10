@@ -33,6 +33,7 @@ const inFlightLookups = new Map();
 
 let customFetcher = null;
 
+// Strips port numbers, IPv6 brackets, IPv4-mapped prefixes, and zone IDs before validation
 function normalizeIpAddress(rawIp) {
   let ip = String(rawIp || '').trim();
   if (!ip) return '';
@@ -61,6 +62,7 @@ function normalizeIpAddress(rawIp) {
   return net.isIP(ip) ? ip.toLowerCase() : '';
 }
 
+// Filters out loopback, private LAN, CGNAT, link-local, and reserved ranges that have no public geo location
 function isNonPublicIp(ip) {
   const version = net.isIP(ip);
   if (!version) return true;
@@ -97,6 +99,7 @@ function isNonPublicIp(ip) {
   return false;
 }
 
+// Combines non-empty city, region, and country strings while removing adjacent duplicates
 function formatLocationParts(payload) {
   if (!payload || typeof payload !== 'object' || payload.success === false || payload.error) {
     return '';
@@ -120,6 +123,7 @@ function formatLocationParts(payload) {
   return parts.join(', ').slice(0, 180);
 }
 
+// Simple FIFO-bounded TTL cache avoids repeating external API calls for the same IP
 function getCachedLocation(ip) {
   const entry = locationCache.get(ip);
   if (!entry) return null;
@@ -143,6 +147,7 @@ function setCachedLocation(ip, location, ttlMs) {
   });
 }
 
+// Clamps configurable timeout between 100 ms and 5000 ms so login notifications stay responsive
 function getTimeoutMs(overrideMs) {
   const candidate = Number(overrideMs !== undefined ? overrideMs : process.env.GEOLOCATION_TIMEOUT_MS);
   if (Number.isFinite(candidate) && candidate >= 100 && candidate <= 5000) {
@@ -191,6 +196,7 @@ async function resolveApproxLocation(rawIp, options = {}) {
     return cached;
   }
 
+  // Deduplicate concurrent lookups so simultaneous logins from the same IP share one request
   if (inFlightLookups.has(ip)) {
     return inFlightLookups.get(ip);
   }

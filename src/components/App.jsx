@@ -75,6 +75,7 @@ export function SafeShelfApp() {
   const [catalogPreview, setCatalogPreview] = React.useState(null);
   const [confirmConfig, setConfirmConfig] = React.useState(null);
 
+  // Translates view names into React Router URLs, preserving inventory filter query params
   const navigateTo = React.useCallback((view, options = {}) => {
     const targetPath = getPathForView(view);
     if (targetPath === ROUTE_PATHS.inventory) {
@@ -182,6 +183,7 @@ export function SafeShelfApp() {
     }
   }, [user && user.id, runCloudSync]);
 
+  // Keeps localStorage, global `products` array, React state, and auto-generated shopping list in sync
   function mirrorProductsLocally(updatedList) {
     products = updatedList;
     setProductsList(updatedList);
@@ -196,6 +198,7 @@ export function SafeShelfApp() {
     setShoppingList(ShoppingListModule.getShoppingList());
   }
 
+  // Creates or updates a pantry item via StorageModule (DB + OCC sync) and updates UI state
   async function handleSaveProduct(formData, editId) {
     if (editId) {
       const result = await StorageModule.updateProduct(editId, formData);
@@ -231,6 +234,7 @@ export function SafeShelfApp() {
     return true;
   }
 
+  // Inline quantity +/- adjustment from the detail drawer without opening the full edit form
   async function handleQuickUpdateQuantity(product, newQuantity) {
     const id = product.id || product._id;
     const payload = {
@@ -257,6 +261,7 @@ export function SafeShelfApp() {
     pushToast(`Updated ${product.name} to ${newQuantity}`, 'success');
   }
 
+  // Confirms before deleting an item from StorageModule and mirroring removal locally
   function handleDeleteProduct(product) {
     const id = product.id || product._id;
     setConfirmConfig({
@@ -297,6 +302,7 @@ export function SafeShelfApp() {
     setShoppingList(ShoppingListModule.getShoppingList());
   }
 
+  // Deduplicates imported CSV shopping items against the active list and attaches matching catalog images
   async function handleImportCsvItems(items) {
     const current = ShoppingListModule.getShoppingList();
     const norm = (s) => String(s || '').normalize('NFKD').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
@@ -380,6 +386,7 @@ export function SafeShelfApp() {
     setDismissedTick((t) => t + 1);
   }
 
+  // Validates a SafeShelf JSON backup file and prompts before replacing current household data
   async function handleRestoreBackup(file) {
     try {
       const data = JSON.parse(await file.text());
@@ -443,6 +450,7 @@ export function SafeShelfApp() {
     }
   }
 
+  // Permanently wipes all inventory and shopping list records after explicit user confirmation
   function handleClearHouseholdData() {
     setConfirmConfig({
       title: 'Clear all household data?',
@@ -591,6 +599,7 @@ export function SafeShelfApp() {
         }
       />
 
+      {/* Main authenticated app shell with persistent header, mobile nav, and global overlays */}
       <Route element={<ProtectedRoute>{appLayout}</ProtectedRoute>}>
         <Route path="/" element={<Navigate to={ROUTE_PATHS.dashboard} replace />} />
         <Route
@@ -743,6 +752,7 @@ export function SafeShelfApp() {
   );
 }
 
+// Mounts the React 18 root once into #root wrapped with BrowserRouter and AppProvider
 export function mountSafeShelfApp() {
   const rootEl = document.getElementById('root');
   if (rootEl && !window.__SAFESHELF_REACT_ROOT__) {

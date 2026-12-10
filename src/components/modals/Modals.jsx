@@ -108,6 +108,7 @@ export function ProductFormModal({
     setPickerCategory('All');
   }, [open, mode, initialProduct, prefillCatalog, prefillCategory]);
 
+  // Searches both the backend /api/products catalog and local CatalogStore, deduplicating by name
   async function runCatalogSearch(q, cat) {
     if (typeof SessionModule !== 'undefined') SessionModule.trackSearch();
     setPickerLoading(true);
@@ -144,6 +145,7 @@ export function ProductFormModal({
     setPickerLoading(false);
   }
 
+  // Autofills the form from a chosen catalog item and estimates an initial expiry date
   function applyPickerItem(item) {
     const cat = item.categoryName || 'Other';
     const days = Number(item.suggestedShelfLifeDays) || getSuggestedDaysForCategory(cat);
@@ -163,6 +165,7 @@ export function ProductFormModal({
     setPickerOpen(false);
   }
 
+  // Suggests a default expiry date on new items when the user picks a category first
   function handleCategoryChange(val) {
     setCategory(val);
     if (mode === 'add' && !expiryDate && val) {
@@ -175,6 +178,7 @@ export function ProductFormModal({
     }
   }
 
+  // Validates image MIME/size client-side and uploads multipart FormData to /api/uploads/image
   async function handleFileSelect(e) {
     const file = e.target.files && e.target.files[0];
     if (!file) return;
@@ -216,6 +220,7 @@ export function ProductFormModal({
     }
   }
 
+  // Validates fields with validateProductData() before delegating save to App.jsx
   async function handleSubmit(e) {
     e.preventDefault();
     const payload = {
@@ -543,6 +548,7 @@ export function ProductDetailDrawer({
     barCaption = days === 0 ? 'Expires today' : `${days} day${days === 1 ? '' : 's'} remaining`;
   }
 
+  // Inline quantity edit handler used inside the slide-over detail drawer
   async function handleSaveQty(e) {
     e.preventDefault();
     const trimmed = qtyVal.trim();
@@ -653,6 +659,7 @@ export function ProductDetailDrawer({
 /* ------------------------------------------------------------------------
  * 3. Catalog Product Preview Modal
  * ------------------------------------------------------------------------ */
+// Displays reference catalog metadata (pilot component using Tailwind tw: utilities)
 export function CatalogPreviewModal({ product, onClose, onAddToInventory, onAddToShopping }) {
   if (!product) return null;
   const shelfLabel = formatShelfLifeLabel(product.suggestedShelfLifeDays);
@@ -723,6 +730,7 @@ export function CatalogPreviewModal({ product, onClose, onAddToInventory, onAddT
 /* ------------------------------------------------------------------------
  * 4. Reusable Confirm Dialog (Confirm.dc.html)
  * ------------------------------------------------------------------------ */
+// Generic confirmation modal supporting destructive-action styling (pilot tw: component)
 export function ConfirmDialog({ config, onClose }) {
   if (!config) return null;
   const isDanger = /delete|clear|remove|sign out/i.test(config.confirmText || config.title || '');

@@ -2,6 +2,7 @@
  * SafeShelf — Editorial Pantry Design System (Adapted from New Design Style)
  * ============================================================================ */
 
+/* Design tokens: warm pantry cream palette, forest ink, status pills, and typography */
 :root {
   --bg-cream: #F3EDE0;
   --bg-cream-top: #FFFBF1;

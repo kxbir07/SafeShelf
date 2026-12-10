@@ -34,6 +34,7 @@ let customTransport = null;
  * Validates that an email string is a single, well-formed address without
  * control characters, line breaks, or multiple recipients.
  */
+// Reject angle brackets, commas, semicolons, and line breaks to block multi-recipient or header injection
 function isValidEmailAddress(email) {
   if (typeof email !== 'string') return false;
   if (/[\r\n\0,;<>]/.test(email)) return false;
@@ -60,6 +61,7 @@ function isValidFromAddress(fromValue) {
   return isValidEmailAddress(trimmed);
 }
 
+// Reads Resend configuration from env vars and rejects unreplaced placeholder keys
 function getResendConfig() {
   const apiKey = String(process.env.RESEND_API_KEY || '').trim();
   const from = String(process.env.EMAIL_FROM || '').trim() || 'SafeShelf <onboarding@resend.dev>';
@@ -84,6 +86,7 @@ function isEmailConfigured() {
   return getResendConfig().configured;
 }
 
+// Reuses the Resend SDK client until the configured API key changes
 function getResendClient(apiKey) {
   if (!cachedClient || cachedApiKey !== apiKey) {
     cachedClient = new Resend(apiKey);
@@ -100,6 +103,7 @@ function setEmailTransport(transportFn) {
   customTransport = typeof transportFn === 'function' ? transportFn : null;
 }
 
+// Masks local-part characters so logs stay useful without leaking full email addresses
 function maskEmailForLog(email) {
   const parts = String(email || '').split('@');
   if (parts.length !== 2) return '***';
@@ -136,6 +140,7 @@ async function sendEmail({ to, subject, html, text, type = 'general' }) {
     text: String(text || '')
   };
 
+  // Use test transport hook when registered by automated test suites
   if (typeof customTransport === 'function') {
     try {
       const result = await customTransport({ ...payload, type });
@@ -152,6 +157,7 @@ async function sendEmail({ to, subject, html, text, type = 'general' }) {
     }
   }
 
+  // Skip cleanly instead of throwing if RESEND_API_KEY has not been configured
   if (!config.configured) {
     console.warn(`[EmailService] RESEND_API_KEY is not configured; skipped ${type} email to ${maskEmailForLog(normalizedTo)}.`);
     return { ok: false, skipped: true, reason: 'Email service is not configured.' };
@@ -173,6 +179,7 @@ async function sendEmail({ to, subject, html, text, type = 'general' }) {
   }
 }
 
+// High-level transactional email helpers called by auth, shopping-list, and pantry-alert flows
 async function sendWelcomeEmail({ name, email }) {
   const { appUrl } = getResendConfig();
   const rendered = buildWelcomeEmail({ name, email, appUrl });

@@ -19,6 +19,7 @@ import { apiClient, AUTH_TOKEN_KEY, getApiErrorMessage } from '../services/api.j
 
 export const AppContext = createContext(null);
 
+// Reads the signed-in user profile from AuthModule or falls back to localStorage
 function readStoredUser() {
   if (typeof AuthModule !== 'undefined' && AuthModule) {
     if (AuthModule.currentUser) return AuthModule.currentUser;
@@ -44,6 +45,7 @@ export function AppProvider({ children }) {
   ));
   const [toasts, setToasts] = useState([]);
 
+  // Queues a transient toast notification and auto-removes it after 3.4 seconds
   const pushToast = useCallback((message, type = 'info') => {
     const id = `${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
     setToasts((prev) => [...prev.slice(-3), { id, message, type }]);
@@ -85,6 +87,7 @@ export function AppProvider({ children }) {
     };
   }, []);
 
+  // Updates the active user in React state, AuthModule, and localStorage
   const setAuthenticatedUser = useCallback((loggedInUser) => {
     if (typeof AuthModule !== 'undefined' && AuthModule) {
       AuthModule.currentUser = loggedInUser || null;
@@ -99,6 +102,7 @@ export function AppProvider({ children }) {
     setUser(loggedInUser || null);
   }, []);
 
+  // Persists household name/email to MongoDB when online and mirrors changes locally
   const updateProfile = useCallback(async (newName, newEmail) => {
     const token = localStorage.getItem(AUTH_TOKEN_KEY);
     if (token) {
@@ -123,6 +127,7 @@ export function AppProvider({ children }) {
     return { ok: true, user: updatedUser };
   }, [user, pushToast]);
 
+  // Updates notification/reminder preferences locally and syncs email toggles to /api/auth/preferences
   const updatePrefs = useCallback((patch) => {
     const base = user || readStoredUser() || {};
     const updatedUser = { ...base, ...patch };
@@ -149,6 +154,7 @@ export function AppProvider({ children }) {
     pushToast('Preferences updated.', 'success');
   }, [user, pushToast]);
 
+  // Pulls authoritative emailPreferences from MongoDB on login/hydration
   const refreshPrefsFromServer = useCallback(async () => {
     const token = localStorage.getItem(AUTH_TOKEN_KEY);
     if (!token) return;
@@ -167,6 +173,7 @@ export function AppProvider({ children }) {
     } catch (_) {}
   }, []);
 
+  // Opens the confirmation dialog (if mounted) before clearing auth session via AuthModule.logout()
   const logout = useCallback(() => {
     const performLogout = () => {
       if (typeof AuthModule !== 'undefined' && AuthModule && typeof AuthModule.logout === 'function') {
