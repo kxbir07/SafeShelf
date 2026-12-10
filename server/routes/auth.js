@@ -118,6 +118,14 @@ function sha256Hex(value) {
   return crypto.createHash('sha256').update(String(value)).digest('hex');
 }
 
+function plainObjectBody(req) {
+  return req && req.body && typeof req.body === 'object' && !Array.isArray(req.body) ? req.body : {};
+}
+
+function hasControlChars(value) {
+  return /[\u0000-\u001F\u007F]/.test(String(value || ''));
+}
+
 // Constant-time string comparison prevents timing side-channel attacks on OTP verification
 function timingSafeHexEqual(a, b) {
   if (typeof a !== 'string' || typeof b !== 'string' || a.length !== b.length) {
@@ -203,15 +211,17 @@ function dispatchLoginNotificationAsync(user, req) {
 // ----------------------------------------------------------------------------
 router.post('/register', async (req, res, next) => {
   try {
-    const name = String(req.body.name || '').trim();
-    const rawEmail = String(req.body.email || '');
+    const body = plainObjectBody(req);
+    const name = typeof body.name === 'string' ? body.name.trim() : '';
+    const rawEmail = typeof body.email === 'string' ? body.email : '';
     const email = normalizeEmailAddress(rawEmail);
-    const password = String(req.body.password || '');
+    const password = typeof body.password === 'string' ? body.password : '';
 
     // Validate display name, email syntax, and password length rules
     if (
       name.length < 2 ||
       name.length > 80 ||
+      hasControlChars(name) ||
       !email ||
       !isValidEmailAddress(rawEmail) ||
       password.length < 8 ||
@@ -244,6 +254,9 @@ router.post('/register', async (req, res, next) => {
       user: formatUserResponse(user)
     });
   } catch (e) {
+    if (e && e.code === 11000) {
+      return res.status(409).json({ error: 'An account with this email already exists.' });
+    }
     return next(e);
   }
 });
@@ -253,10 +266,11 @@ router.post('/register', async (req, res, next) => {
 // ----------------------------------------------------------------------------
 router.post('/login', async (req, res, next) => {
   try {
-    const email = normalizeEmailAddress(String(req.body.email || ''));
-    const password = String(req.body.password || '');
+    const body = plainObjectBody(req);
+    const email = normalizeEmailAddress(typeof body.email === 'string' ? body.email : '');
+    const password = typeof body.password === 'string' ? body.password : '';
 
-    if (!email || !password) {
+    if (!email || !password || password.length > 128) {
       return res.status(401).json({ error: 'Invalid email or password.' });
     }
 
@@ -283,7 +297,8 @@ router.post('/login', async (req, res, next) => {
 // ----------------------------------------------------------------------------
 router.post('/forgot-password', forgotPasswordLimiter, async (req, res, next) => {
   try {
-    const rawEmail = String(req.body.email || '');
+    const body = plainObjectBody(req);
+    const rawEmail = typeof body.email === 'string' ? body.email : '';
     const email = normalizeEmailAddress(rawEmail);
 
     if (!email) {
@@ -341,10 +356,11 @@ router.post('/forgot-password', forgotPasswordLimiter, async (req, res, next) =>
 // ----------------------------------------------------------------------------
 router.post('/reset-password', resetPasswordLimiter, async (req, res, next) => {
   try {
-    const rawToken = req.body.token !== undefined ? String(req.body.token).trim() : '';
-    const rawEmail = req.body.email !== undefined ? String(req.body.email) : '';
-    const rawOtp = req.body.otp !== undefined ? String(req.body.otp).trim() : '';
-    const newPassword = String(req.body.newPassword || '');
+    const body = plainObjectBody(req);
+    const rawToken = typeof body.token === 'string' ? body.token.trim() : '';
+    const rawEmail = typeof body.email === 'string' ? body.email : '';
+    const rawOtp = body.otp !== undefined && body.otp !== null ? String(body.otp).trim() : '';
+    const newPassword = typeof body.newPassword === 'string' ? body.newPassword : '';
 
     if (newPassword.length < 8 || newPassword.length > 128) {
       return res.status(400).json({ error: 'New password must be between 8 and 128 characters.' });
@@ -463,7 +479,7 @@ router.get('/preferences', auth, async (req, res, next) => {
 
 router.put('/preferences', auth, async (req, res, next) => {
   try {
-    const body = req.body && typeof req.body === 'object' ? req.body : {};
+    const body = plainObjectBody(req);
     const update = {};
 
     if (body.notificationsEnabled !== undefined) {
@@ -484,6 +500,10 @@ router.put('/preferences', auth, async (req, res, next) => {
         return res.status(400).json({ error: 'reminderDays must be 3, 7, 14, or 30.' });
       }
       update['emailPreferences.reminderDays'] = days;
+    }
+
+    if (Object.keys(update).length === 0) {
+      return res.status(400).json({ error: 'Provide at least one preference field to update.' });
     }
 
     const user = await User.findByIdAndUpdate(
@@ -507,11 +527,12 @@ router.put('/preferences', auth, async (req, res, next) => {
 // ----------------------------------------------------------------------------
 router.put('/profile', auth, async (req, res, next) => {
   try {
-    const name = String(req.body.name || '').trim();
-    const rawEmail = String(req.body.email || '');
+    const body = plainObjectBody(req);
+    const name = typeof body.name === 'string' ? body.name.trim() : '';
+    const rawEmail = typeof body.email === 'string' ? body.email : '';
     const email = normalizeEmailAddress(rawEmail);
 
-    if (name.length < 2 || name.length > 80 || !email || !isValidEmailAddress(rawEmail)) {
+    if (name.length < 2 || name.length > 80 || hasControlChars(name) || !email || !isValidEmailAddress(rawEmail)) {
       return res.status(400).json({ error: 'Enter a valid name (at least 2 characters) and a valid email.' });
     }
 
@@ -528,6 +549,9 @@ router.put('/profile', auth, async (req, res, next) => {
       user: formatUserResponse(user)
     });
   } catch (e) {
+    if (e && e.code === 11000) {
+      return res.status(409).json({ error: 'This email is already in use by another account.' });
+    }
     return next(e);
   }
 });
