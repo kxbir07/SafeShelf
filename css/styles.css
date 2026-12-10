@@ -874,7 +874,8 @@ select.pl {
   text-align: center;
 }
 
-.ss-upload-zone:hover {
+.ss-upload-zone:hover,
+.ss-upload-zone.dragging {
   border-color: var(--ink-primary);
   background: #FFFFFF;
 }

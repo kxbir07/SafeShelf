@@ -44,6 +44,7 @@ export function ProductFormModal({
   const [errors, setErrors] = React.useState({});
   const [expirySuggested, setExpirySuggested] = React.useState(false);
   const [uploadingImage, setUploadingImage] = React.useState(false);
+  const [draggingImage, setDraggingImage] = React.useState(false);
   const [saving, setSaving] = React.useState(false);
 
   // Built-in catalog autofill picker
@@ -54,11 +55,13 @@ export function ProductFormModal({
   const [pickerLoading, setPickerLoading] = React.useState(false);
 
   const fileInputRef = React.useRef(null);
+  const searchSeqRef = React.useRef(0);
 
   React.useEffect(() => {
     if (!open) return;
     setErrors({});
     setUploadingImage(false);
+    setDraggingImage(false);
     setSaving(false);
 
     if (mode === 'edit' && initialProduct) {
@@ -109,7 +112,8 @@ export function ProductFormModal({
   }, [open, mode, initialProduct, prefillCatalog, prefillCategory]);
 
   // Searches both the backend /api/products catalog and local CatalogStore, deduplicating by name
-  async function runCatalogSearch(q, cat) {
+  const runCatalogSearch = React.useCallback(async (q, cat) => {
+    const seq = ++searchSeqRef.current;
     if (typeof SessionModule !== 'undefined') SessionModule.trackSearch();
     setPickerLoading(true);
     let apiResults = [];
@@ -132,13 +136,25 @@ export function ProductFormModal({
       }
     } catch (_) {}
 
+    if (seq !== searchSeqRef.current) return;
+
     const localResults = CatalogStore.searchProducts(q, cat);
     const norm = (s) => String(s || '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
     const seen = new Set(localResults.map((p) => norm(p.name)));
     const merged = [...localResults, ...apiResults.filter((p) => !seen.has(norm(p.name)))];
     setPickerResults(merged.slice(0, 8));
     setPickerLoading(false);
-  }
+  }, []);
+
+  React.useEffect(() => {
+    if (!open || !pickerOpen) return undefined;
+    const trimmed = pickerQuery.trim();
+    if (!trimmed) return undefined;
+    const timer = setTimeout(() => {
+      runCatalogSearch(trimmed, pickerCategory);
+    }, 280);
+    return () => clearTimeout(timer);
+  }, [open, pickerOpen, pickerQuery, pickerCategory, runCatalogSearch]);
 
   // Autofills the form from a chosen catalog item and estimates an initial expiry date
   function applyPickerItem(item) {
@@ -174,18 +190,17 @@ export function ProductFormModal({
   }
 
   // Validates image MIME/size client-side and uploads multipart FormData to /api/uploads/image
-  async function handleFileSelect(e) {
-    const file = e.target.files && e.target.files[0];
+  async function uploadSelectedFile(file, inputEl = null) {
     if (!file) return;
     const allowed = ['image/jpeg', 'image/png', 'image/webp'];
     if (!allowed.includes(file.type)) {
       showNotification('Only JPEG, PNG or WebP images are allowed.', 'error');
-      e.target.value = '';
+      if (inputEl) inputEl.value = '';
       return;
     }
     if (file.size > 5 * 1024 * 1024) {
       showNotification('Photo must be 5MB or smaller.', 'error');
-      e.target.value = '';
+      if (inputEl) inputEl.value = '';
       return;
     }
     const token = localStorage.getItem('safeshelf_auth_token');
@@ -202,10 +217,23 @@ export function ProductFormModal({
       showNotification('Photo uploaded successfully.', 'success');
     } catch (err) {
       showNotification(getApiErrorMessage(err, 'Image upload failed.'), 'error');
-      e.target.value = '';
+      if (inputEl) inputEl.value = '';
     } finally {
       setUploadingImage(false);
     }
+  }
+
+  async function handleFileSelect(e) {
+    const file = e.target.files && e.target.files[0];
+    await uploadSelectedFile(file, e.target);
+  }
+
+  function handleDropImage(e) {
+    e.preventDefault();
+    setDraggingImage(false);
+    if (uploadingImage) return;
+    const file = e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0];
+    if (file) uploadSelectedFile(file, fileInputRef.current);
   }
 
   // Validates fields with validateProductData() before delegating save to App.jsx
@@ -243,7 +271,7 @@ export function ProductFormModal({
       role="dialog"
       aria-modal="true"
       aria-labelledby="formTitle"
-      onClick={(e) => { if (e.target.id === 'inventoryDrawerBackdrop') onClose(); }}
+      onClick={(e) => { if (e.target.id === 'inventoryDrawerBackdrop' && !saving && !uploadingImage) onClose(); }}
     >
       <div id="inventoryDrawerPanel" className="ss-modal-card">
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 12 }}>
@@ -259,6 +287,7 @@ export function ProductFormModal({
             id="closeDrawerBtn"
             className="act act-sm"
             aria-label="Close modal"
+            disabled={saving || uploadingImage}
             onClick={onClose}
           >
             ✕
@@ -368,12 +397,16 @@ export function ProductFormModal({
               />
               <input id="productImageUrl" type="hidden" value={imageUrl} />
               <div
-                className="ss-upload-zone"
+                className={`ss-upload-zone ${draggingImage ? 'dragging' : ''}`}
                 style={{ marginTop: 6 }}
                 role="button"
                 tabIndex={0}
-                onClick={() => fileInputRef.current && fileInputRef.current.click()}
-                onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') fileInputRef.current && fileInputRef.current.click(); }}
+                aria-label="Upload or drop product image"
+                onClick={() => !uploadingImage && fileInputRef.current && fileInputRef.current.click()}
+                onKeyDown={(e) => { if ((e.key === 'Enter' || e.key === ' ') && !uploadingImage) fileInputRef.current && fileInputRef.current.click(); }}
+                onDragOver={(e) => { e.preventDefault(); if (!uploadingImage) setDraggingImage(true); }}
+                onDragLeave={() => setDraggingImage(false)}
+                onDrop={handleDropImage}
               >
                 {uploadingImage
                   ? 'Uploading…'
@@ -404,7 +437,7 @@ export function ProductFormModal({
                         </div>
                       </div>
                     )
-                    : 'Add image')}
+                    : 'Add or drop image')}
               </div>
             </div>
           </div>
@@ -489,8 +522,8 @@ export function ProductFormModal({
           </div>
 
           <div className="fl" style={{ justifyContent: 'flex-end', marginTop: 8 }}>
-            <button type="button" id="cancelEditBtn" className="act" onClick={onClose}>Cancel</button>
-            <button type="submit" id="submitBtn" className="pr" disabled={saving}>
+            <button type="button" id="cancelEditBtn" className="act" disabled={saving || uploadingImage} onClick={onClose}>Cancel</button>
+            <button type="submit" id="submitBtn" className="pr" disabled={saving || uploadingImage}>
               <span id="submitBtnText">{saving ? 'Saving…' : (mode === 'edit' ? 'Save changes' : 'Save product')}</span>
             </button>
           </div>
