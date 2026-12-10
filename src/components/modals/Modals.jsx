@@ -18,7 +18,7 @@ import {
   validateProductData,
   getSuggestedDaysForCategory
 } from '../ui/UiHelpers.jsx';
-import { apiClient } from '../../services/api.js';
+import { fetchProductCatalog, getApiErrorMessage, uploadProductImage } from '../../services/api.js';
 
 /* ------------------------------------------------------------------------
  * 1. Add / Edit Product Modal (AddProduct.dc.html)
@@ -116,12 +116,7 @@ export function ProductFormModal({
     try {
       const params = { q: (q || '').trim() };
       if (cat && cat !== 'All') params.category = cat;
-      const res = await apiClient.get('/api/products', {
-        params,
-        timeout: 3500,
-        skipAuth: true
-      });
-      const data = res && res.data;
+      const data = await fetchProductCatalog(params);
       if (data && Array.isArray(data.products)) {
         apiResults = data.products.map((p) => ({
           id: p.id,
@@ -199,21 +194,14 @@ export function ProductFormModal({
       return;
     }
     setUploadingImage(true);
-    const formData = new FormData();
-    formData.append('image', file);
     try {
-      const res = await fetch('/api/uploads/image', {
-        method: 'POST',
-        headers: { Authorization: `Bearer ${token}` },
-        body: formData
-      });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error || 'Upload failed.');
+      const data = await uploadProductImage(file);
+      if (!data || !data.url) throw new Error('Upload failed.');
       setImageUrl(data.url);
       setImageFileName(file.name);
       showNotification('Photo uploaded successfully.', 'success');
     } catch (err) {
-      showNotification(err.message || 'Image upload failed.', 'error');
+      showNotification(getApiErrorMessage(err, 'Image upload failed.'), 'error');
       e.target.value = '';
     } finally {
       setUploadingImage(false);

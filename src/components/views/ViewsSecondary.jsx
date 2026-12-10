@@ -9,7 +9,7 @@
 /* global React, DashboardModule, ShoppingListModule, StorageModule, CatalogStore, SessionModule, showNotification, isValidEmail */
 
 import { useAppContext } from '../../context/AppContext.jsx';
-import { apiClient, AUTH_TOKEN_KEY, getApiErrorMessage } from '../../services/api.js';
+import { apiClient, AUTH_TOKEN_KEY, getApiErrorMessage, previewShoppingCsv } from '../../services/api.js';
 import {
   ProductVisual,
   StatusPill,
@@ -231,16 +231,8 @@ export function ShoppingView({
     setCsvLoading(true);
     setCsvError('');
     try {
-      const form = new FormData();
-      form.append('file', file);
-      const res = await fetch('/api/shopping-import/preview', {
-        method: 'POST',
-        headers: { Authorization: `Bearer ${token}` },
-        body: form
-      });
-      const payload = await res.json();
-      if (!res.ok) throw new Error(payload.error || 'CSV import failed.');
-      const items = payload.items || [];
+      const payload = await previewShoppingCsv(file);
+      const items = (payload && payload.items) || [];
       if (!items.length) throw new Error('No valid items were found in this CSV.');
       setCsvPreview({
         fileName: file.name,
@@ -248,9 +240,10 @@ export function ShoppingView({
         invalid: payload.invalid || []
       });
     } catch (err) {
+      const message = getApiErrorMessage(err, 'Unable to preview CSV.');
       setCsvPreview(null);
-      setCsvError(err.message || 'Unable to preview CSV.');
-      showNotification(err.message || 'Unable to import CSV.', 'error');
+      setCsvError(message);
+      showNotification(message, 'error');
     } finally {
       setCsvLoading(false);
     }

@@ -73,4 +73,31 @@ apiClient.interceptors.response.use(
   }
 );
 
+export async function fetchProductCatalog(params = {}) {
+  const { data } = await apiClient.get('/api/products', {
+    params,
+    timeout: 3500,
+    skipAuth: true
+  });
+  return data;
+}
+
+export async function uploadProductImage(file) {
+  const formData = new FormData();
+  formData.append('image', file);
+  const { data } = await apiClient.post('/api/uploads/image', formData, {
+    timeout: 20000
+  });
+  return data;
+}
+
+export async function previewShoppingCsv(file) {
+  const formData = new FormData();
+  formData.append('file', file);
+  const { data } = await apiClient.post('/api/shopping-import/preview', formData, {
+    timeout: 15000
+  });
+  return data;
+}
+
 export default apiClient;
