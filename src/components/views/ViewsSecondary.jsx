@@ -670,6 +670,9 @@ export function ShoppingView({
 export function CatalogView({ productsList, catalogVersion, onSelectCatalogProduct, onAddToShopping }) {
   const [search, setSearch] = React.useState('');
   const [activeCat, setActiveCat] = React.useState('All');
+  const [sortBy, setSortBy] = React.useState('name-asc');
+  const [page, setPage] = React.useState(0);
+  const pageSize = 48;
 
   const categories = React.useMemo(() => {
     return CatalogStore.getCategories();
@@ -696,6 +699,28 @@ export function CatalogView({ productsList, catalogVersion, onSelectCatalogProdu
     });
   }, [allCatalogProducts, search, activeCat]);
 
+  const sorted = React.useMemo(() => {
+    return [...filtered].sort((a, b) => {
+      if (sortBy !== 'name-asc') {
+        const priceA = Number.isFinite(Number(a.price)) && a.price !== null && a.price !== '' ? Number(a.price) : null;
+        const priceB = Number.isFinite(Number(b.price)) && b.price !== null && b.price !== '' ? Number(b.price) : null;
+        if (priceA === null && priceB !== null) return 1;
+        if (priceB === null && priceA !== null) return -1;
+        if (priceA !== null && priceB !== null && priceA !== priceB) {
+          return sortBy === 'price-asc' ? priceA - priceB : priceB - priceA;
+        }
+      }
+      return String(a.name || '').localeCompare(String(b.name || ''));
+    });
+  }, [filtered, sortBy]);
+
+  const pageCount = Math.ceil(sorted.length / pageSize);
+  const pageProducts = sorted.slice(page * pageSize, (page + 1) * pageSize);
+
+  React.useEffect(() => {
+    setPage(0);
+  }, [search, activeCat, sortBy]);
+
   function handleSearchChange(val) {
     setSearch(val);
     if (val.trim().length === 2 && typeof SessionModule !== 'undefined') {
@@ -720,15 +745,31 @@ export function CatalogView({ productsList, catalogVersion, onSelectCatalogProdu
           aria-label="Search catalog"
           placeholder="Search the catalog"
           value={search}
-          onChange={(e) => handleSearchChange(e.target.value)}
+          onChange={(e) => {
+            setPage(0);
+            handleSearchChange(e.target.value);
+          }}
         />
+        <select
+          className="pl"
+          aria-label="Sort catalogue"
+          value={sortBy}
+          onChange={(e) => {
+            setPage(0);
+            setSortBy(e.target.value);
+          }}
+        >
+          <option value="name-asc">Name A–Z</option>
+          <option value="price-asc">Price low to high</option>
+          <option value="price-desc">Price high to low</option>
+        </select>
       </div>
 
       <div id="categoryNavigationChips" style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
         <button
           type="button"
           className={`pl ${activeCat === 'All' ? 'pl-active' : ''}`}
-          onClick={() => setActiveCat('All')}
+          onClick={() => { setPage(0); setActiveCat('All'); }}
         >
           All
         </button>
@@ -737,7 +778,7 @@ export function CatalogView({ productsList, catalogVersion, onSelectCatalogProdu
             key={cat.id}
             type="button"
             className={`pl ${activeCat === cat.name ? 'pl-active' : ''}`}
-            onClick={() => setActiveCat(cat.name)}
+            onClick={() => { setPage(0); setActiveCat(cat.name); }}
           >
             {cat.name}
           </button>
@@ -748,13 +789,13 @@ export function CatalogView({ productsList, catalogVersion, onSelectCatalogProdu
         <div className="c">
           <h2>No matching catalog products</h2>
           <div className="mu" style={{ marginBottom: 12 }}>{`Nothing in the catalog matches “${search}”.`}</div>
-          <button type="button" className="act" onClick={() => { setSearch(''); setActiveCat('All'); }}>
+          <button type="button" className="act" onClick={() => { setPage(0); setSearch(''); setActiveCat('All'); }}>
             Clear filters
           </button>
         </div>
       ) : (
         <div id="categoriesContentArea" className="g4">
-          {filtered.slice(0, 48).map((prod, idx) => {
+          {pageProducts.map((prod, idx) => {
             const bgTint = JAR_FILLS[idx % JAR_FILLS.length];
             const inInventory = inventoryNames.has(String(prod.name || '').toLowerCase().trim());
             const shelfText = formatShelfLifeLabel(prod.suggestedShelfLifeDays);
@@ -821,8 +862,18 @@ export function CatalogView({ productsList, catalogVersion, onSelectCatalogProdu
         </div>
       )}
 
-      {filtered.length > 48 ? (
-        <div className="mu">{`Showing 48 of ${filtered.length} matching catalog items. Narrow with search or department pills.`}</div>
+      {pageCount > 1 ? (
+        <div className="fl" style={{ justifyContent: 'center' }} aria-label="Catalogue pagination">
+          <button type="button" className="act" disabled={page === 0} onClick={() => setPage((current) => Math.max(0, current - 1))}>
+            Previous
+          </button>
+          <div className="mu" aria-live="polite">
+            {`Showing ${page * pageSize + 1}–${Math.min((page + 1) * pageSize, sorted.length)} of ${sorted.length} matching catalog items · Page ${page + 1} of ${pageCount}`}
+          </div>
+          <button type="button" className="act" disabled={page >= pageCount - 1} onClick={() => setPage((current) => Math.min(pageCount - 1, current + 1))}>
+            Next
+          </button>
+        </div>
       ) : null}
     </section>
   );

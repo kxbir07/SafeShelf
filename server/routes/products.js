@@ -25,6 +25,7 @@ const Product = require('../models/Product');
 const UserData = require('../models/UserData');
 const auth = require('../middleware/auth');
 const localProducts = require('../../data/products.json');
+const { dedupeProducts, mergeDatasetProducts, normalizeText } = require('../services/catalog');
 const { triggerPantryAlertCheckAsync } = require('../services/pantryAlertService');
 
 const router = express.Router();
@@ -55,6 +56,7 @@ function normalizeApi(p) {
   } catch (_) {}
   return {
     id: `api_${p.id || norm(name).replace(/ /g, '-')}`,
+    externalId: p.id !== undefined ? String(p.id) : '',
     name,
     brand: p.brand || '',
     category: typeof p.category === 'string' ? p.category : (p.category && p.category.name) || 'Other',
@@ -62,6 +64,9 @@ function normalizeApi(p) {
     price: Number.isFinite(Number(p.price)) ? Number(p.price) : null,
     currency: 'USD',
     image,
+    barcode: p.barcode || p.ean || p.upc || (p.meta && p.meta.barcode) || '',
+    size: p.size || p.packSize || p.packageSize || p.netWeight || p.volume || '',
+    variant: p.variant || '',
     source: 'api',
     priceIsEstimate: false
   };
@@ -72,6 +77,7 @@ let externalCache = {
   data: null,
   timestamp: 0
 };
+let externalFetchInFlight = null;
 const EXTERNAL_CACHE_TTL_MS = 30 * 60 * 1000; // 30 minutes Time-To-Live (TTL)
 
 /**
@@ -88,22 +94,29 @@ async function externalProducts() {
   if (externalCache.data && (now - externalCache.timestamp) < EXTERNAL_CACHE_TTL_MS) {
     return externalCache.data;
   }
+  if (externalFetchInFlight) return externalFetchInFlight;
+
   const url = process.env.EXTERNAL_PRODUCTS_URL || 'https://dummyjson.com/products?limit=100';
-  try {
-    const response = await fetch(url, { signal: AbortSignal.timeout(3500) });
-    if (!response.ok) throw new Error(`External catalog returned ${response.status}`);
-    const data = await response.json();
-    const normalized = (data.products || data.items || []).map(normalizeApi).filter(Boolean);
-    externalCache = { data: normalized, timestamp: now };
-    return normalized;
-  } catch (e) {
-    // If fetch fails but we have stale cached data, gracefully return stale cache
-    if (externalCache.data) {
-      console.warn('External product fetch failed; returning cached external catalog:', e.message);
-      return externalCache.data;
+  externalFetchInFlight = (async () => {
+    try {
+      const response = await fetch(url, { signal: AbortSignal.timeout(3500) });
+      if (!response.ok) throw new Error(`External catalog returned ${response.status}`);
+      const data = await response.json();
+      const externalItems = Array.isArray(data.products) ? data.products : (Array.isArray(data.items) ? data.items : []);
+      const normalized = externalItems.map(normalizeApi).filter(Boolean);
+      externalCache = { data: normalized, timestamp: Date.now() };
+      return normalized;
+    } catch (e) {
+      if (externalCache.data) {
+        console.warn('External product fetch failed; returning cached external catalog:', e.message);
+        return externalCache.data;
+      }
+      throw e;
+    } finally {
+      externalFetchInFlight = null;
     }
-    throw e;
-  }
+  })();
+  return externalFetchInFlight;
 }
 
 /**
@@ -148,12 +161,8 @@ router.get('/categories', async (req, res, next) => {
     let items = localProducts;
     if (req.app.locals.mongoReady) {
       try {
-        const docs = await Product.aggregate([
-          { $match: { source: 'dataset' } },
-          { $group: { _id: '$category', count: { $sum: 1 } } },
-          { $sort: { _id: 1 } }
-        ]);
-        if (docs.length) return res.json(docs.map(d => ({ name: d._id, count: d.count })));
+        const docs = await Product.find({ source: 'dataset' }).lean();
+        items = mergeDatasetProducts(localProducts, docs);
       } catch (dbErr) {
         console.warn('Mongo product categories query unavailable; using local dataset:', dbErr.message);
       }
@@ -237,21 +246,17 @@ router.get('/', async (req, res, next) => {
 
     const q = norm(req.query.q);
     const category = String(req.query.category || '').trim();
-    let dataset = localProducts;
+    let databaseProducts = [];
 
     try {
       if (req.app.locals.mongoReady) {
-        const filter = { source: 'dataset' };
-        if (category) filter.category = category;
-        if (q) filter.normalizedName = { $regex: q.split(' ').map(x => x.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('.*'), $options: 'i' };
-        const docs = await Product.find(filter).lean();
-        if (docs.length) dataset = docs.map(p => ({ ...p, id: `dataset_${p.datasetId}`, priceUnit: p.priceUnit, priceIsEstimate: p.priceIsEstimate }));
+        databaseProducts = await Product.find({ source: 'dataset' }).lean();
       }
     } catch (dbErr) {
-      console.warn('Mongo product query unavailable; using local dataset:', dbErr.message);
+      console.warn('Mongo product query unavailable; using bundled catalogue:', dbErr.message);
     }
 
-    dataset = dataset.map(p => ({ ...p, id: p.id || `dataset_${p.datasetId}`, source: 'dataset', image: p.image || '' }));
+    const dataset = mergeDatasetProducts(localProducts, databaseProducts);
     let api = [];
     let apiAvailable = false;
 
@@ -262,15 +267,11 @@ router.get('/', async (req, res, next) => {
       console.warn('External product API unavailable; serving dataset only:', e.message);
     }
 
-    const seen = new Set(dataset.map(p => norm(p.name)));
-    const merged = [...dataset, ...api.filter(p => {
-      const key = norm(p.name);
-      if (!key || seen.has(key)) return false;
-      seen.add(key);
-      return true;
-    })];
+    const merged = dedupeProducts([...dataset, ...api]);
 
-    const filtered = merged.filter(p => (!q || norm(`${p.name} ${p.brand} ${p.description}`).includes(q)) && (!category || norm(p.category) === norm(category)));
+    const filtered = merged.filter(p => (
+      !q || normalizeText(`${p.name} ${p.brand} ${p.description}`).includes(q)
+    ) && (!category || norm(p.category) === norm(category)));
     res.set('Cache-Control', 'no-store').json({ products: filtered, count: filtered.length, sources: { dataset: dataset.length, api: api.length, apiAvailable } });
   } catch (e) { next(e); }
 });

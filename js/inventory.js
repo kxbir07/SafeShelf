@@ -480,6 +480,11 @@
     _normalize(p, cat) {
       return {
         id: p.id,
+        externalId: p.externalId || '',
+        datasetId: p.datasetId,
+        barcode: p.barcode || '',
+        size: p.size || '',
+        variant: p.variant || '',
         name: p.name,
         brand: p.brand || 'Generic',
         categoryId: cat.id,
@@ -489,7 +494,11 @@
         description: p.description || '',
         image: p.image || '',
         tags: p.tags || [],
-        source: 'Catalog'
+        price: p.price,
+        currency: p.currency || '',
+        priceUnit: p.priceUnit || '',
+        priceIsEstimate: Boolean(p.priceIsEstimate),
+        source: p.source === 'api' ? 'API' : 'Catalog'
       };
     },
 

@@ -748,7 +748,7 @@ export function mountSafeShelfApp() {
   if (rootEl && !window.__SAFESHELF_REACT_ROOT__) {
     window.__SAFESHELF_REACT_ROOT__ = ReactDOM.createRoot(rootEl);
     window.__SAFESHELF_REACT_ROOT__.render(
-      <BrowserRouter>
+      <BrowserRouter future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
         <AppProvider>
           <SafeShelfApp />
         </AppProvider>

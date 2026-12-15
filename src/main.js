@@ -6,6 +6,7 @@
 
 import '../css/styles.css';
 import './styles/tailwind.css';
+import catalogData from '../data/products.json';
 
 import './components/ui/UiHelpers.jsx';
 import './components/views/ViewsCore.jsx';
@@ -13,4 +14,5 @@ import './components/views/ViewsSecondary.jsx';
 import './components/modals/Modals.jsx';
 import { mountSafeShelfApp } from './components/App.jsx';
 
+window.initializeSafeShelfCatalog(catalogData);
 mountSafeShelfApp();

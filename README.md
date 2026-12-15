@@ -30,7 +30,7 @@ SafeShelf helps households track what is on their shelves, catch items before th
 - Visual expiry timeline, urgency triage views, and appliance warranty ledger
 - Smart shopping list with low-stock/out-of-stock auto-sync, RFC 4180 CSV import preview, print layout, and one-click email delivery
 - Server-side Resend email workflows: welcome emails, login security notices (with approximate IP geolocation), password reset OTPs/links, shopping list emails, and deduplicated pantry expiry/low-stock alerts
-- Offline-first catalog search backed by 112 local household items (`data/products.json`) and optional DummyJSON enrichment
+- Offline-first catalog search backed by 112 local household items (`data/products.json`) and optional DummyJSON enrichment, merged through a shared product-identity policy
 - Schema-validated JSON export and restore backups
 
 ---
@@ -84,7 +84,7 @@ flowchart TB
 2. Classic `<script>` tags load sequentially before the Vite module entry:
    - Self-hosted React 18.3.1 UMD bundles: `js/vendor/react.js` and `js/vendor/react-dom.js`
    - Global domain modules: `js/config.js` → `js/auth.js` → `js/inventory.js` → `js/dataset-catalog.js` → `js/features.js` → `js/dashboard.js`
-3. `<script type="module" src="/src/main.js"></script>` loads `css/styles.css`, `src/styles/tailwind.css`, and the JSX app, then calls `mountSafeShelfApp()` ([src/components/App.jsx](src/components/App.jsx)).
+3. `<script type="module" src="/src/main.js"></script>` bundles the canonical `data/products.json` into the offline browser catalogue, loads styles and the JSX app, then calls `mountSafeShelfApp()` ([src/components/App.jsx](src/components/App.jsx)).
 4. **Single React Runtime:** [vite.config.js](vite.config.js) aliases `/^react$/` and `/^react-dom$/` to [src/shims/react.js](src/shims/react.js) and [src/shims/react-dom.js](src/shims/react-dom.js), re-exporting `window.React` and `window.ReactDOM`. Both `react-router-dom` and Vite-compiled classic JSX run against the same `18.3.1` runtime without bundling a second copy of React.
 
 ### Key Directories & Compatibility Bridges
@@ -92,6 +92,7 @@ flowchart TB
 - **`js/`:** Classic global modules owning client-side `localStorage`/`sessionStorage` persistence, OCC cloud sync (`StorageModule`), catalog storage (`CatalogStore`), backup serialization (`BackupModule`), server-backed shopping list email calls (`EmailModule`), and validation helpers. `src/components/App.jsx` bridges legacy globals (`window.navigateToView`, `NavigationModule.navigateToView`, `window.__SAFESHELF_UI__`, and `'safeshelf:change'` custom events) directly into React Router and React state.
 - **`server/`:** Express middleware (`auth.js`), Mongoose models (`User.js`, `Product.js`, `UserData.js`, `PasswordReset.js`, `EmailAlertState.js`), route modules (`auth.js`, `products.js`, `userData.js`, `uploads.js`, `shoppingImport.js`, `email.js`), and backend services (`emailService.js`, `emailTemplates.js`, `geolocationService.js`, `pantryAlertService.js`).
 - **`data/` & `dataset_assets/`:** `data/products.json` holds the 112-item reference pantry dataset (alongside category summary and per-category exports under `data/category-summary.json` and `data/products-by-category/`), paired with 112 product images under `dataset_assets/`.
+- **Catalogue source and synchronization:** `data/products.json` is the single canonical offline catalogue and is bundled into the browser build. The API overlays matching MongoDB dataset records by `datasetId`, then adds genuinely distinct external results. Matching uses barcodes when available, otherwise normalized singular/plural names with compatible brand and package/variant attributes; differing brands or explicit sizes remain separate. External API results are cached in memory and are not inserted into MongoDB. The browser clears its older example-product entries, rebuilds from the bundled data, then idempotently adds API-only products.
 - **Development vs Production Serving:** In development, Vite serves `index.html` on `:5173` and proxies `/api`, `/uploads`, and `/dataset_assets` to Express on `:3000`. In production, `npm run build` compiles `src/` and copies the required classic `js/` scripts into `dist/`. `server.js` serves `dist/` (when `dist/index.html` exists) with an SPA history fallback (`app.get('*', ...)`) while returning JSON `404` for unmatched `/api/*` requests.
 
 ---
@@ -230,13 +231,14 @@ Configure the prompted `MONGODB_URI`, `JWT_SECRET`, `RESEND_API_KEY`, `EMAIL_FRO
 SafeShelf separates Node-based checks/API suites from Playwright browser E2E automation.
 
 ### Node Verification Suites
-- **`npm test`** executes six sequential steps:
+- **`npm test`** executes seven sequential steps:
   1. **`npm run check`** — `node --check` syntax validation across `server.js`, `server/**`, `js/**`, and `scripts/**` (JSX files under `src/` are compiled by `npm run build`).
-  2. **`npm run test:concurrency`** ([scripts/test-batch2-concurrency.js](scripts/test-batch2-concurrency.js)) — In-memory Express + `MockUserData` OCC version checks (`409 Conflict`, `400`, `E11000` race) and `StorageModule`/`AuthModule` logout checks in Node `vm`.
-  3. **`npm run test:resilience`** ([scripts/test-db-resilience.js](scripts/test-db-resilience.js)) — Simulates MongoDB offline fallback (`503` on auth/user-data, `200` on local catalog/categories) and reconnection.
-  4. **`npm run test:non-db`** ([scripts/test-non-db-features.js](scripts/test-non-db-features.js)) — Tests Helmet headers, offline catalog/cache, Multer CSV parsing/errors/`413` row cap, magic-byte image validation, backup schema checks, and scheduler lease logic without requiring MongoDB.
-  5. **`npm run test:persistence`** ([scripts/test-product-persistence.js](scripts/test-product-persistence.js)) — Runs live `Product` CRUD, `GET /api/products/:id` access control (public dataset vs authenticated owner vs cross-user isolation), and dataset preservation against MongoDB.
-  6. **`npm run test:email`** ([scripts/test-email-system.js](scripts/test-email-system.js)) — Validates all email features against MongoDB using a mocked email transport (`setEmailTransport`) and mocked geolocation (`setGeolocationFetcher`): welcome emails, password reset OTP/token security & lockout, deduplicated login alerts, shopping list email delivery & XSS escaping, and pantry expiry/low-stock scheduler alerts.
+  2. **`npm run test:catalog`** ([scripts/test-catalog-deduplication.js](scripts/test-catalog-deduplication.js)) — Verifies catalogue identity matching, size/brand distinction, database overlay, and browser offline/API merge behavior.
+  3. **`npm run test:concurrency`** ([scripts/test-batch2-concurrency.js](scripts/test-batch2-concurrency.js)) — In-memory Express + `MockUserData` OCC version checks (`409 Conflict`, `400`, `E11000` race) and `StorageModule`/`AuthModule` logout checks in Node `vm`.
+  4. **`npm run test:resilience`** ([scripts/test-db-resilience.js](scripts/test-db-resilience.js)) — Simulates MongoDB offline fallback (`503` on auth/user-data, `200` on local catalog/categories) and reconnection.
+  5. **`npm run test:non-db`** ([scripts/test-non-db-features.js](scripts/test-non-db-features.js)) — Tests Helmet headers, offline catalog/cache, Multer CSV parsing/errors/`413` row cap, magic-byte image validation, backup schema checks, and scheduler lease logic without requiring MongoDB.
+  6. **`npm run test:persistence`** ([scripts/test-product-persistence.js](scripts/test-product-persistence.js)) — Runs live `Product` CRUD, `GET /api/products/:id` access control (public dataset vs authenticated owner vs cross-user isolation), and dataset preservation against MongoDB.
+  7. **`npm run test:email`** ([scripts/test-email-system.js](scripts/test-email-system.js)) — Validates all email features against MongoDB using a mocked email transport (`setEmailTransport`) and mocked geolocation (`setGeolocationFetcher`): welcome emails, password reset OTP/token security & lockout, deduplicated login alerts, shopping list email delivery & XSS escaping, and pantry expiry/low-stock scheduler alerts.
 - **`npm run test:api`** ([scripts/qa-api-security-tests.js](scripts/qa-api-security-tests.js)) — Runs live API/security checks against a running Express server on `:3000` + MongoDB (health, Helmet, auth validation/409/401, profile updates, OCC 409, `user-data` & `products/:id` multi-tenant isolation, Multer image/CSV rejection & uploads, forged/non-ObjectId JWT rejection).
 
 ### Playwright Browser QA & Demo Scripts
